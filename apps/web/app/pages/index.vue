@@ -6,11 +6,12 @@ definePageMeta({ layout: 'landing', protection: { kind: 'public' } });
 
 useHead({
   title: C.meta.title,
-  link: [{ rel: 'preload', as: 'font', href: '/fonts/figtree/figtree-latin.woff2', type: 'font/woff2', crossorigin: 'anonymous' }],
+  link: [{ rel: 'preload', as: 'font', href: '/fonts/plus-jakarta-sans/plus-jakarta-sans-latin.woff2', type: 'font/woff2', crossorigin: 'anonymous' }],
   meta: [
     { name: 'description', content: C.meta.description },
     { property: 'og:title', content: C.meta.title },
     { property: 'og:description', content: C.meta.description },
+    { name: 'theme-color', content: '#101222' },
   ],
 });
 </script>
@@ -21,13 +22,11 @@ useHead({
     <LpHeader />
     <main id="main">
       <LpHero />
-      <LpStats />
-      <LpCourses />
-      <LpHow />
-      <LpEcosystem />
+      <LpWorkflow />
+      <LpFeatures />
       <LpAudience />
       <LpCreator />
-      <LpHonest />
+      <LpMastery />
       <LpFaq />
       <LpClosing />
     </main>

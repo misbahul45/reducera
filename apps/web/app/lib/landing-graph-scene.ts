@@ -3,6 +3,7 @@ import {
   BufferAttribute,
   BufferGeometry,
   Color,
+  CylinderGeometry,
   DataTexture,
   DirectionalLight,
   Group,
@@ -17,23 +18,30 @@ import {
   NearestFilter,
   PerspectiveCamera,
   Quaternion,
+  Raycaster,
   RedFormat,
   Scene,
   SphereGeometry,
   TorusGeometry,
+  Vector2,
   Vector3,
   WebGLRenderer,
 } from 'three';
 import type { LandingConcept } from '~/lib/landing-graph';
-import { prerequisiteEdges, sphereLayout } from '~/lib/landing-graph-layout';
+import { constellationLayout, prerequisiteEdges } from '~/lib/landing-graph-layout';
 import type { NodeState } from '~/lib/landing-story';
+
+export interface ProjectedPoint {
+  readonly id: string;
+  readonly x: number;
+  readonly y: number;
+}
 
 export interface GraphSceneOptions {
   readonly canvas: HTMLCanvasElement;
   readonly concepts: readonly LandingConcept[];
   readonly reducedMotion: boolean;
-  readonly dark: boolean;
-  readonly onAnchor: (x: number, y: number, facing: boolean) => void;
+  readonly onProject: (points: readonly ProjectedPoint[]) => void;
 }
 
 export interface GraphScene {
@@ -41,7 +49,8 @@ export interface GraphScene {
   setAssembly(progress: number): void;
   setPulse(value: number): void;
   setPointer(x: number, y: number): void;
-  setDark(dark: boolean): void;
+  setHover(id: string | null): void;
+  pick(x: number, y: number): string | null;
   dragBy(dx: number): void;
   release(): void;
   resize(): void;
@@ -50,52 +59,25 @@ export interface GraphScene {
   dispose(): void;
 }
 
-const RADIUS = 1.6;
-const NODE_SIZE = 0.062;
-const ARC_STEPS = 14;
+const LAYOUT_WIDTH = 8;
+const NODE_SIZE = 0.075;
+const FOV = 30;
+const RING_POOL = 8;
+const PATH_POOL = 10;
 
-const LEVEL_TINT_LIGHT: Record<number, string> = { 1: '#B9D6FF', 2: '#F7C5DF', 3: '#FFE08F', 4: '#FFC7AD' };
-const LEVEL_TINT_DARK: Record<number, string> = { 1: '#4A5F92', 2: '#7A4A68', 3: '#7D6A35', 4: '#82513F' };
-const STATE_COLOR: Record<Exclude<NodeState, 'locked'>, string> = {
-  mastered: '#58CC02',
-  recovery: '#FF7A45',
-  next: '#2E5BFF',
-  available: '#7CC4FF',
+const COLOR: Record<NodeState, string> = {
+  mastered: '#65D900',
+  recovery: '#FF8054',
+  next: '#4563FF',
+  available: '#93D2FF',
+  locked: '#3B4566',
 };
-const STATE_SCALE: Record<NodeState, number> = { next: 2, recovery: 1.8, mastered: 1.4, available: 1.15, locked: 0.85 };
-
-function arcPoints(from: Vector3, to: Vector3): Vector3[] {
-  const a = from.clone().normalize();
-  const b = to.clone().normalize();
-  const angle = Math.acos(MathUtils.clamp(a.dot(b), -1, 1));
-  const lift = 1 + Math.min(0.22, angle * 0.12);
-  const points: Vector3[] = [];
-  for (let step = 0; step <= ARC_STEPS; step += 1) {
-    const t = step / ARC_STEPS;
-    const point =
-      angle < 1e-4
-        ? a.clone()
-        : a.clone().multiplyScalar(Math.sin((1 - t) * angle) / Math.sin(angle)).add(b.clone().multiplyScalar(Math.sin(t * angle) / Math.sin(angle)));
-    const radius = MathUtils.lerp(from.length(), to.length(), t) * (1 + (lift - 1) * Math.sin(Math.PI * t));
-    points.push(point.normalize().multiplyScalar(radius));
-  }
-  return points;
-}
-
-function segmentGeometry(paths: readonly Vector3[][]): BufferGeometry {
-  const vertices: number[] = [];
-  for (const path of paths) {
-    for (let index = 0; index < path.length - 1; index += 1) {
-      vertices.push(path[index]!.x, path[index]!.y, path[index]!.z, path[index + 1]!.x, path[index + 1]!.y, path[index + 1]!.z);
-    }
-  }
-  const geometry = new BufferGeometry();
-  geometry.setAttribute('position', new BufferAttribute(new Float32Array(vertices), 3));
-  return geometry;
-}
+const SCALE: Record<NodeState, number> = { next: 1.9, recovery: 1.75, mastered: 1.4, available: 1.15, locked: 0.82 };
+const LIT: ReadonlySet<NodeState> = new Set(['mastered', 'recovery', 'next']);
+const TRACKED: ReadonlySet<NodeState> = new Set(['mastered', 'recovery', 'next', 'available']);
 
 function toonRamp(): DataTexture {
-  const ramp = new DataTexture(new Uint8Array([90, 170, 255]), 3, 1, RedFormat);
+  const ramp = new DataTexture(new Uint8Array([110, 190, 255]), 3, 1, RedFormat);
   ramp.minFilter = NearestFilter;
   ramp.magFilter = NearestFilter;
   ramp.needsUpdate = true;
@@ -108,166 +90,210 @@ const easeBack = (t: number) => {
 };
 
 export function createGraphScene(options: GraphSceneOptions): GraphScene {
-  const { canvas, concepts, reducedMotion, onAnchor } = options;
+  const { canvas, concepts, reducedMotion, onProject } = options;
   const renderer = new WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'low-power' });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
   renderer.setClearColor(0x000000, 0);
 
   const scene = new Scene();
-  const camera = new PerspectiveCamera(36, 1, 0.1, 50);
-  camera.position.set(0, 0.15, 6.1);
-  camera.lookAt(0, 0, 0);
-
-  scene.add(new AmbientLight(0xffffff, 1.15));
-  const sun = new DirectionalLight(0xffffff, 1.9);
-  sun.position.set(3, 4, 6);
+  const camera = new PerspectiveCamera(FOV, 1, 0.1, 80);
+  scene.add(new AmbientLight(0xffffff, 1.05));
+  const sun = new DirectionalLight(0xffffff, 1.8);
+  sun.position.set(-3, 5, 7);
   scene.add(sun);
 
-  const globe = new Group();
-  scene.add(globe);
+  const field = new Group();
+  scene.add(field);
 
-  const layout = sphereLayout(concepts, RADIUS);
-  const rank = layout.rank;
-  const positions = new Map([...layout.positions].map(([id, point]) => [id, new Vector3(point.x, point.y, point.z)] as const));
+  const layout = constellationLayout(concepts, LAYOUT_WIDTH);
   const ids = concepts.map((concept) => concept.id);
-  const levelOf = new Map(concepts.map((concept) => [concept.id, concept.level] as const));
+  const positions = new Map([...layout.positions].map(([id, point]) => [id, new Vector3(point.x, point.y, point.z)] as const));
+  const edges = prerequisiteEdges(concepts).sort((a, b) => layout.rank.get(a.to)! - layout.rank.get(b.to)!);
 
   const ramp = toonRamp();
-  const nodeGeometry = new SphereGeometry(1, 22, 16);
+  const nodeGeometry = new SphereGeometry(1, 20, 14);
   const nodeMaterial = new MeshToonMaterial({ color: 0xffffff, gradientMap: ramp });
   const nodes = new InstancedMesh(nodeGeometry, nodeMaterial, ids.length);
   nodes.frustumCulled = false;
-  globe.add(nodes);
+  field.add(nodes);
 
-  const allPaths = prerequisiteEdges(concepts);
-  const baseGeometry = segmentGeometry(allPaths.map((edge) => arcPoints(positions.get(edge.from)!, positions.get(edge.to)!)));
-  const baseMaterial = new LineBasicMaterial({ color: 0xc3cdea, transparent: true, opacity: 0.9 });
-  const baseLines = new LineSegments(baseGeometry, baseMaterial);
-  globe.add(baseLines);
-  const baseVertexCount = baseGeometry.getAttribute('position').count;
+  const edgeVertices = new Float32Array(edges.length * 6);
+  edges.forEach((edge, index) => {
+    const a = positions.get(edge.from)!;
+    const b = positions.get(edge.to)!;
+    edgeVertices.set([a.x, a.y, a.z, b.x, b.y, b.z], index * 6);
+  });
+  const edgeGeometry = new BufferGeometry();
+  edgeGeometry.setAttribute('position', new BufferAttribute(edgeVertices, 3));
+  const edgeMaterial = new LineBasicMaterial({ color: 0x3a4469, transparent: true, opacity: 0.75 });
+  field.add(new LineSegments(edgeGeometry, edgeMaterial));
 
-  const pathMaterial = new LineBasicMaterial({ color: 0x2e5bff, transparent: true, opacity: 1 });
-  let pathLines = new LineSegments(new BufferGeometry(), pathMaterial);
-  globe.add(pathLines);
+  const pathGeometry = new CylinderGeometry(1, 1, 1, 10, 1, true);
+  const pathPool = Array.from({ length: PATH_POOL }, () => {
+    const mesh = new Mesh(pathGeometry, new MeshBasicMaterial({ color: 0x4563ff, transparent: true }));
+    mesh.visible = false;
+    field.add(mesh);
+    return mesh;
+  });
 
-  const ringMaterial = new MeshBasicMaterial({ color: 0x2e5bff, transparent: true, opacity: 0.85 });
-  const ring = new Mesh(new TorusGeometry(1, 0.075, 12, 64), ringMaterial);
-  globe.add(ring);
+  const ringGeometry = new TorusGeometry(1, 0.09, 10, 48);
+  const focusRing = new Mesh(ringGeometry, new MeshBasicMaterial({ color: 0x4563ff, transparent: true }));
+  field.add(focusRing);
+  const ringPool = Array.from({ length: RING_POOL }, () => {
+    const mesh = new Mesh(new TorusGeometry(1, 0.11, 8, 40), new MeshBasicMaterial({ color: 0x7f95ff, transparent: true, opacity: 0.95 }));
+    mesh.visible = false;
+    field.add(mesh);
+    return mesh;
+  });
 
   const current = new Map<string, { color: Color; scale: number }>();
   const target = new Map<string, { color: Color; scale: number }>();
-  let dark = options.dark;
   let states: Readonly<Record<string, NodeState>> = {};
   let focusId = ids[0]!;
+  let hoverId: string | null = null;
+  let tracked: string[] = [];
   let assembly = reducedMotion ? 1 : 0;
   let pulse = 0;
   let width = 1;
   let height = 1;
+  let compact = false;
   let frame = 0;
   let running = false;
   let last = 0;
   let clock = 0;
-  let yaw = 0;
-  let pitch = 0;
-  let yawTarget = 0;
-  let pitchTarget = 0;
-  let dragOffset = 0;
+  let drag = 0;
   let dragging = false;
+  let center = 0;
+  let baseCenter = 0;
   const pointer = { x: 0, y: 0 };
-  const smoothPointer = { x: 0, y: 0 };
+  const smooth = { x: 0, y: 0 };
 
   const matrix = new Matrix4();
-  const quaternion = new Quaternion();
+  const identity = new Quaternion();
   const scaleVector = new Vector3();
   const world = new Vector3();
+  const up = new Vector3(0, 1, 0);
+  const raycaster = new Raycaster();
+  const ndc = new Vector2();
 
-  function colorFor(id: string): Color {
-    const state = states[id] ?? 'locked';
-    if (state === 'locked') return new Color((dark ? LEVEL_TINT_DARK : LEVEL_TINT_LIGHT)[levelOf.get(id) ?? 1]!);
-    return new Color(STATE_COLOR[state]);
-  }
+  const stateOf = (id: string): NodeState => states[id] ?? 'locked';
 
   function retarget(immediate: boolean) {
     for (const id of ids) {
-      const next = { color: colorFor(id), scale: STATE_SCALE[states[id] ?? 'locked'] };
-      target.set(id, next);
-      if (immediate || !current.has(id)) current.set(id, { color: next.color.clone(), scale: next.scale });
+      const state = stateOf(id);
+      const goal = { color: new Color(COLOR[state]), scale: SCALE[state] * (id === hoverId ? 1.3 : 1) };
+      target.set(id, goal);
+      if (immediate || !current.has(id)) current.set(id, { color: goal.color.clone(), scale: goal.scale });
     }
+    tracked = ids.filter((id) => TRACKED.has(stateOf(id)) || id === hoverId);
   }
 
-  function aimAt(id: string) {
-    const position = positions.get(id);
-    if (!position) return;
-    const horizontal = Math.hypot(position.x, position.z);
-    yawTarget = -Math.atan2(position.x, position.z) + 0.38;
-    pitchTarget = Math.atan2(position.y, horizontal) * 0.72;
+  function placePaths() {
+    const lit = edges.filter((edge) => LIT.has(stateOf(edge.from)) && LIT.has(stateOf(edge.to)));
+    pathPool.forEach((mesh, index) => {
+      const edge = lit[index];
+      mesh.visible = Boolean(edge);
+      if (!edge) return;
+      const a = positions.get(edge.from)!;
+      const b = positions.get(edge.to)!;
+      const length = a.distanceTo(b);
+      mesh.position.copy(a).add(b).multiplyScalar(0.5);
+      mesh.quaternion.setFromUnitVectors(up, world.copy(b).sub(a).normalize());
+      mesh.scale.set(0.022, length, 0.022);
+      const toState = stateOf(edge.to);
+      (mesh.material as MeshBasicMaterial).color.set(COLOR[toState === 'mastered' ? 'mastered' : toState]);
+    });
+    const open = ids.filter((id) => stateOf(id) === 'available');
+    ringPool.forEach((mesh, index) => {
+      const id = open[index];
+      mesh.visible = Boolean(id);
+      if (id) mesh.position.copy(positions.get(id)!);
+    });
   }
 
-  function rebuildPath() {
-    const lit = new Set(ids.filter((id) => ['mastered', 'next', 'recovery'].includes(states[id] ?? 'locked')));
-    const paths = allPaths.filter((edge) => lit.has(edge.from) && lit.has(edge.to)).map((edge) => arcPoints(positions.get(edge.from)!, positions.get(edge.to)!));
-    globe.remove(pathLines);
-    pathLines.geometry.dispose();
-    pathLines = new LineSegments(segmentGeometry(paths), pathMaterial);
-    globe.add(pathLines);
-  }
-
-  function applyPalette() {
-    baseMaterial.color.set(dark ? 0x3a4670 : 0xc3cdea);
-    baseMaterial.opacity = dark ? 0.85 : 0.9;
-    pathMaterial.color.set(dark ? 0x7d9bff : 0x2e5bff);
-    ringMaterial.color.set(dark ? 0x7d9bff : 0x2e5bff);
+  function frameCamera() {
+    const aspect = width / height;
+    compact = aspect < 1.3;
+    const tan = Math.tan(MathUtils.degToRad(FOV / 2));
+    const visibleWidth = compact ? 4.4 : layout.width + 1.1;
+    const visibleHeight = compact ? 3.2 : layout.height + 0.9;
+    const distance = Math.max(visibleWidth / 2 / (tan * aspect), visibleHeight / 2 / tan);
+    baseCenter = compact ? -LAYOUT_WIDTH / 2 + 1.9 : 0;
+    center = baseCenter;
+    camera.aspect = aspect;
+    camera.position.set(baseCenter, 0.35, distance);
+    camera.lookAt(baseCenter, 0, 0);
+    camera.updateProjectionMatrix();
   }
 
   function step(delta: number) {
     clock += delta;
-    const smoothing = reducedMotion ? 1 : 1 - Math.exp(-delta * 5);
+    const settle = reducedMotion ? 1 : 1 - Math.exp(-delta * 7);
     for (const id of ids) {
       const now = current.get(id)!;
       const goal = target.get(id)!;
-      now.color.lerp(goal.color, smoothing);
-      now.scale = MathUtils.lerp(now.scale, goal.scale, smoothing);
+      now.color.lerp(goal.color, settle);
+      now.scale = MathUtils.lerp(now.scale, goal.scale, settle);
     }
 
-    smoothPointer.x = MathUtils.lerp(smoothPointer.x, pointer.x, reducedMotion ? 1 : 1 - Math.exp(-delta * 3));
-    smoothPointer.y = MathUtils.lerp(smoothPointer.y, pointer.y, reducedMotion ? 1 : 1 - Math.exp(-delta * 3));
-    if (!dragging) dragOffset = MathUtils.lerp(dragOffset, 0, reducedMotion ? 1 : 1 - Math.exp(-delta * 0.9));
-    const drift = reducedMotion ? 0 : Math.sin(clock * 0.35) * 0.16;
-    const turn = reducedMotion ? 1 : 1 - Math.exp(-delta * 2.2);
-    yaw = MathUtils.lerp(yaw, yawTarget, turn);
-    pitch = MathUtils.lerp(pitch, pitchTarget, turn);
-    globe.rotation.set(pitch + smoothPointer.y * 0.12, yaw + drift + dragOffset + smoothPointer.x * 0.18, 0);
+    const follow = reducedMotion ? 1 : 1 - Math.exp(-delta * 3);
+    smooth.x = MathUtils.lerp(smooth.x, pointer.x, follow);
+    smooth.y = MathUtils.lerp(smooth.y, pointer.y, follow);
+    if (!dragging) drag = MathUtils.lerp(drag, 0, reducedMotion ? 1 : 1 - Math.exp(-delta * 0.8));
+
+    if (compact) {
+      const limit = LAYOUT_WIDTH / 2 - 2.1;
+      center = MathUtils.clamp(baseCenter - drag * 2.2, -limit, limit);
+      camera.position.x = center;
+      camera.lookAt(center, 0, 0);
+      field.rotation.set(0.06, 0, 0);
+    } else {
+      const idle = reducedMotion ? 0 : Math.sin(clock * 0.3) * 0.07;
+      field.rotation.set(0.1 + smooth.y * 0.06, idle + drag + smooth.x * 0.1, 0);
+    }
 
     ids.forEach((id, index) => {
-      const appear = MathUtils.clamp((assembly * 1.35 - rank.get(id)!) / 0.35, 0, 1);
+      const appear = MathUtils.clamp((assembly * 1.3 - layout.rank.get(id)!) / 0.3, 0, 1);
       const size = NODE_SIZE * current.get(id)!.scale * (appear === 0 ? 0 : easeBack(appear));
       scaleVector.setScalar(Math.max(size, 1e-5));
-      matrix.compose(positions.get(id)!, quaternion.identity(), scaleVector);
+      matrix.compose(positions.get(id)!, identity, scaleVector);
       nodes.setMatrixAt(index, matrix);
       nodes.setColorAt(index, current.get(id)!.color);
     });
     nodes.instanceMatrix.needsUpdate = true;
     if (nodes.instanceColor) nodes.instanceColor.needsUpdate = true;
 
-    const visibleVertices = Math.floor((baseVertexCount / 2) * MathUtils.clamp(assembly * 1.15 - 0.1, 0, 1)) * 2;
-    baseGeometry.setDrawRange(0, visibleVertices);
-    pathMaterial.opacity = MathUtils.clamp(assembly * 2 - 1, 0, 1);
+    edgeGeometry.setDrawRange(0, Math.floor(edges.length * MathUtils.clamp(assembly * 1.2 - 0.05, 0, 1)) * 2);
+    const lateFade = MathUtils.clamp(assembly * 2 - 1, 0, 1);
+    pathPool.forEach((mesh) => ((mesh.material as MeshBasicMaterial).opacity = lateFade));
 
-    const focus = positions.get(focusId)!;
+    field.updateMatrixWorld();
+    const billboard = field.quaternion.clone().invert().multiply(camera.quaternion);
     const focusScale = NODE_SIZE * (current.get(focusId)?.scale ?? 1);
-    ring.position.copy(focus);
-    globe.updateMatrixWorld();
-    ring.quaternion.copy(globe.quaternion).invert().multiply(camera.quaternion);
-    ring.scale.setScalar(focusScale * (1.75 + pulse * 0.9));
-    ringMaterial.opacity = (0.9 - pulse * 0.75) * MathUtils.clamp(assembly * 2 - 1, 0, 1);
-    ringMaterial.color.set(states[focusId] === 'recovery' ? 0xff7a45 : dark ? 0x7d9bff : 0x2e5bff);
+    focusRing.position.copy(positions.get(focusId)!);
+    focusRing.quaternion.copy(billboard);
+    focusRing.scale.setScalar(focusScale * (1.6 + pulse * 1.1));
+    const focusMaterial = focusRing.material as MeshBasicMaterial;
+    focusMaterial.opacity = (0.95 - pulse * 0.85) * lateFade;
+    focusMaterial.color.set(COLOR[stateOf(focusId) === 'recovery' ? 'recovery' : 'next']);
+    ringPool.forEach((mesh) => {
+      if (!mesh.visible) return;
+      mesh.quaternion.copy(billboard);
+      mesh.scale.setScalar(NODE_SIZE * SCALE.available * 1.55);
+      (mesh.material as MeshBasicMaterial).opacity = 0.95 * lateFade;
+    });
 
     renderer.render(scene, camera);
 
-    world.copy(focus).applyMatrix4(globe.matrixWorld);
-    const facing = world.z > 0.15;
-    world.project(camera);
-    onAnchor(((world.x + 1) / 2) * width, ((1 - world.y) / 2) * height, facing && assembly > 0.85);
+    const points: ProjectedPoint[] = [];
+    if (assembly > 0.8) {
+      for (const id of tracked) {
+        world.copy(positions.get(id)!).applyMatrix4(field.matrixWorld).project(camera);
+        const x = ((world.x + 1) / 2) * width;
+        const y = ((1 - world.y) / 2) * height;
+        if (x > -20 && x < width + 20) points.push({ id, x, y });
+      }
+    }
+    onProject(points);
   }
 
   function loop(time: number) {
@@ -283,19 +309,13 @@ export function createGraphScene(options: GraphSceneOptions): GraphScene {
   }
 
   retarget(true);
-  applyPalette();
 
   return {
     setFrame(nextStates, nextFocus) {
       states = nextStates;
       focusId = positions.has(nextFocus) ? nextFocus : ids[0]!;
       retarget(reducedMotion);
-      rebuildPath();
-      aimAt(focusId);
-      if (reducedMotion) {
-        yaw = yawTarget;
-        pitch = pitchTarget;
-      }
+      placePaths();
       renderOnce();
     },
     setAssembly(progress) {
@@ -309,15 +329,21 @@ export function createGraphScene(options: GraphSceneOptions): GraphScene {
       pointer.x = x;
       pointer.y = y;
     },
-    setDark(next) {
-      dark = next;
-      applyPalette();
-      retarget(true);
+    setHover(id) {
+      if (id === hoverId) return;
+      hoverId = id;
+      retarget(false);
       renderOnce();
+    },
+    pick(x, y) {
+      ndc.set((x / width) * 2 - 1, -(y / height) * 2 + 1);
+      raycaster.setFromCamera(ndc, camera);
+      const hit = raycaster.intersectObject(nodes, false)[0];
+      return hit?.instanceId !== undefined ? ids[hit.instanceId] ?? null : null;
     },
     dragBy(dx) {
       dragging = true;
-      dragOffset = MathUtils.clamp(dragOffset + dx * 0.008, -2.4, 2.4);
+      drag = MathUtils.clamp(drag + (dx / Math.max(width, 1)) * (compact ? 1.6 : 1.2), -0.9, 0.9);
       renderOnce();
     },
     release() {
@@ -327,10 +353,9 @@ export function createGraphScene(options: GraphSceneOptions): GraphScene {
       const rect = canvas.getBoundingClientRect();
       width = Math.max(1, rect.width);
       height = Math.max(1, rect.height);
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, width < 640 ? 1.5 : 2));
       renderer.setSize(width, height, false);
-      camera.aspect = width / height;
-      camera.position.z = width / height < 0.9 ? 7.2 : 6.1;
-      camera.updateProjectionMatrix();
+      frameCamera();
       renderOnce();
     },
     start() {
@@ -352,12 +377,16 @@ export function createGraphScene(options: GraphSceneOptions): GraphScene {
       nodeGeometry.dispose();
       nodeMaterial.dispose();
       ramp.dispose();
-      baseGeometry.dispose();
-      baseMaterial.dispose();
-      pathLines.geometry.dispose();
-      pathMaterial.dispose();
-      ring.geometry.dispose();
-      ringMaterial.dispose();
+      edgeGeometry.dispose();
+      edgeMaterial.dispose();
+      pathGeometry.dispose();
+      pathPool.forEach((mesh) => (mesh.material as MeshBasicMaterial).dispose());
+      ringGeometry.dispose();
+      (focusRing.material as MeshBasicMaterial).dispose();
+      ringPool.forEach((mesh) => {
+        mesh.geometry.dispose();
+        (mesh.material as MeshBasicMaterial).dispose();
+      });
       renderer.dispose();
     },
   };

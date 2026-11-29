@@ -1,8 +1,9 @@
-import { idCopy } from '~/landing/copy/id';
 import { nodeStates, type NodeState } from '~/landing/graph-layout';
 import { decideNextTopic, type NextTopicDecision } from '~/landing/policy';
+import { conceptName } from '~/lib/landing-concept-names';
 
 export type { NodeState };
+export { conceptName };
 
 export interface StoryLearner {
   readonly mastery: Readonly<Record<string, number>>;
@@ -13,14 +14,13 @@ export interface StoryFrame {
   readonly learner: StoryLearner;
   readonly decision: NextTopicDecision;
   readonly states: Readonly<Record<string, NodeState>>;
-  readonly title: string;
-  readonly verdict: string;
-  readonly reason: string;
+  readonly concept: string;
+  readonly measured: { readonly name: string; readonly value: number; readonly isPrerequisite: boolean };
 }
 
-const EQUATION = 'l1-t01-accounting-equation';
-const DEBIT_CREDIT = 'l1-t02-debits-credits';
-const JOURNAL = 'l1-t03-journal-entries';
+export const EQUATION = 'l1-t01-accounting-equation';
+export const DEBIT_CREDIT = 'l1-t02-debits-credits';
+export const JOURNAL = 'l1-t03-journal-entries';
 
 export const STORY_LEARNERS: readonly StoryLearner[] = [
   { mastery: { [EQUATION]: 0.82, [DEBIT_CREDIT]: 0.42 }, misconceptions: [DEBIT_CREDIT] },
@@ -28,40 +28,29 @@ export const STORY_LEARNERS: readonly StoryLearner[] = [
   { mastery: { [EQUATION]: 0.82, [DEBIT_CREDIT]: 0.74, [JOURNAL]: 0.78 }, misconceptions: [] },
 ];
 
-export function conceptName(id: string): string {
-  return (idCopy.common.topics as Record<string, string>)[id] ?? id;
-}
-
 export function formatScore(score: number): string {
   return score.toFixed(2).replace('.', ',');
 }
 
-function describe(learner: StoryLearner, decision: NextTopicDecision): Pick<StoryFrame, 'verdict' | 'reason'> {
-  const name = conceptName(decision.topicId);
-  if (decision.rationaleKind === 'remediation') {
-    return {
-      verdict: `Pulihkan dulu: ${name}`,
-      reason: `Skormu ${formatScore(learner.mastery[decision.topicId] ?? 0)} dan ada miskonsepsi yang masih aktif.`,
-    };
-  }
-  const prerequisite = decision.rationale.prerequisitesMet as readonly string[] | undefined;
-  const met = prerequisite?.length ? conceptName(prerequisite[0]!) : null;
-  return {
-    verdict: `Berikutnya: ${name}`,
-    reason: met ? `Prasyaratnya, ${met}, sudah kamu kuasai.` : 'Belum ada skor, jadi mulai dari dasar.',
-  };
+export function formatPercent(score: number): string {
+  return `${Math.round(score * 100)}%`;
 }
 
-export function storyFrame(index: number): StoryFrame {
-  const learner = STORY_LEARNERS[Math.max(0, Math.min(STORY_LEARNERS.length - 1, index))]!;
+export function frameFor(learner: StoryLearner): StoryFrame {
   const decision = decideNextTopic({ mastery: learner.mastery, activeMisconceptionTopicIds: learner.misconceptions });
+  const prerequisites = (decision.rationale.prerequisitesMet as readonly string[] | undefined) ?? [];
+  const measuredId = decision.rationaleKind === 'progression' && prerequisites.length ? prerequisites[0]! : decision.topicId;
   return {
     learner,
     decision,
     states: nodeStates(learner.mastery, decision),
-    title: conceptName(decision.topicId),
-    ...describe(learner, decision),
+    concept: conceptName(decision.topicId),
+    measured: { name: conceptName(measuredId), value: learner.mastery[measuredId] ?? 0, isPrerequisite: measuredId !== decision.topicId },
   };
+}
+
+export function storyFrame(index: number): StoryFrame {
+  return frameFor(STORY_LEARNERS[Math.max(0, Math.min(STORY_LEARNERS.length - 1, index))]!);
 }
 
 export const STORY_FRAMES: readonly StoryFrame[] = STORY_LEARNERS.map((_, index) => storyFrame(index));

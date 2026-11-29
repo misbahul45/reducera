@@ -1,67 +1,122 @@
 <script setup lang="ts">
 import { LANDING_COPY as C } from '~/lib/landing-copy';
 import { LANDING_CONCEPTS } from '~/lib/landing-graph';
-import { prerequisiteEdges, sphereLayout } from '~/lib/landing-graph-layout';
-import { STORY_FRAMES, type NodeState } from '~/lib/landing-story';
+import { constellationLayout, prerequisiteEdges } from '~/lib/landing-graph-layout';
+import { STORY_FRAMES, conceptName, formatPercent, type NodeState } from '~/lib/landing-story';
 import { loadLandingMotion, prefersReducedMotion } from '~/lib/landing-motion';
-import type { GraphScene } from '~/lib/landing-graph-scene';
+import type { GraphScene, ProjectedPoint } from '~/lib/landing-graph-scene';
+
+const STATE_ICON: Record<NodeState, string> = {
+  mastered: 'lucide:check',
+  recovery: 'lucide:triangle-alert',
+  next: 'lucide:arrow-right',
+  available: 'lucide:circle',
+  locked: 'lucide:lock',
+};
+const STATE_LABEL = Object.fromEntries(C.graph.legend.map((item) => [item.state, item.label])) as Record<NodeState, string>;
 
 const stage = ref<HTMLElement | null>(null);
 const canvas = ref<HTMLCanvasElement | null>(null);
 const card = ref<HTMLElement | null>(null);
-const leader = ref<HTMLElement | null>(null);
+const notch = ref<HTMLElement | null>(null);
+const tooltip = ref<HTMLElement | null>(null);
+const badgeEls = new Map<string, HTMLElement>();
 const active = ref(0);
 const live = ref(false);
-const anchored = ref(false);
+const hovered = ref<string | null>(null);
 const frame = computed(() => STORY_FRAMES[active.value]!);
+const copy = computed(() => (frame.value.decision.rationaleKind === 'remediation' ? C.graph.remediation : C.graph.progression));
+const badges = computed(() =>
+  Object.entries(frame.value.states)
+    .filter(([, state]) => state === 'mastered' || state === 'recovery' || state === 'next')
+    .map(([id, state]) => ({ id, state })),
+);
+const hoveredState = computed<NodeState>(() => (hovered.value ? frame.value.states[hovered.value] ?? 'locked' : 'locked'));
+const summary = computed(() => {
+  const states = frame.value.states;
+  const mastered = Object.keys(states).filter((id) => states[id] === 'mastered').map(conceptName);
+  const misconception = Object.keys(states).filter((id) => states[id] === 'recovery').map(conceptName);
+  const parts = [mastered.length ? `Dikuasai: ${mastered.join(', ')}.` : '', misconception.length ? `Miskonsepsi: ${misconception.join(', ')}.` : ''];
+  return `${C.graph.demo}. ${parts.filter(Boolean).join(' ')} ${copy.value.title}: ${frame.value.concept}.`;
+});
 
 const poster = (() => {
-  const layout = sphereLayout(LANDING_CONCEPTS, 150);
+  const layout = constellationLayout(LANDING_CONCEPTS, 8);
   const states = STORY_FRAMES[0]!.states;
-  const point = (id: string) => layout.positions.get(id)!;
-  const tilt = (p: { x: number; y: number; z: number }) => ({ x: 200 + p.x, y: 200 - p.y * 0.96 + p.z * 0.12, depth: p.z });
+  const at = (id: string) => layout.positions.get(id)!;
+  const radius: Record<NodeState, number> = { next: 0.14, recovery: 0.13, mastered: 0.105, available: 0.086, locked: 0.062 };
   const nodes = LANDING_CONCEPTS.map((concept) => {
-    const at = tilt(point(concept.id));
-    const state: NodeState | 'tint' = states[concept.id] ?? 'tint';
-    return { id: concept.id, level: concept.level, state, ...at };
-  }).sort((a, b) => a.depth - b.depth);
-  const edges = prerequisiteEdges(LANDING_CONCEPTS).map((edge) => ({ a: tilt(point(edge.from)), b: tilt(point(edge.to)) }));
-  return { nodes, edges };
+    const state = states[concept.id] ?? 'locked';
+    return { id: concept.id, state, x: at(concept.id).x, y: -at(concept.id).y, r: radius[state] };
+  });
+  const edges = prerequisiteEdges(LANDING_CONCEPTS).map((edge) => ({ x1: at(edge.from).x, y1: -at(edge.from).y, x2: at(edge.to).x, y2: -at(edge.to).y }));
+  const halfHeight = layout.height / 2 + 0.45;
+  return { nodes, edges, viewBox: `-4.55 ${-halfHeight} 9.1 ${halfHeight * 2}` };
 })();
 
 let scene: GraphScene | null = null;
-let cycleTimer: { kill: () => void } | null = null;
+let cycle: { kill: () => void } | null = null;
+let userTookOver = false;
+let wide = false;
+let lastPoints: readonly ProjectedPoint[] = [];
 const teardown: Array<() => void> = [];
 
-function placeCard(x: number, y: number, facing: boolean) {
+function setBadge(id: string) {
+  return (element: unknown) => {
+    if (element instanceof HTMLElement) badgeEls.set(id, element);
+    else badgeEls.delete(id);
+  };
+}
+
+function placeCard(focus: ProjectedPoint | undefined) {
   const host = stage.value;
   const box = card.value;
-  const line = leader.value;
-  if (!host || !box || !line) return;
-  const wide = host.clientWidth >= 560;
-  if (!wide) {
-    if (anchored.value) anchored.value = false;
+  if (!host || !box || !notch.value) return;
+  if (!wide || !focus) {
+    box.style.transform = '';
     return;
   }
-  if (!anchored.value) anchored.value = true;
-  const margin = 16;
-  const gap = 56;
-  const roomRight = host.clientWidth - x - gap - box.offsetWidth - margin;
-  const left = roomRight > 0 ? x + gap : Math.max(margin, x - gap - box.offsetWidth);
-  const top = Math.min(host.clientHeight - box.offsetHeight - margin, Math.max(margin, y - box.offsetHeight / 2));
-  box.style.transform = `translate3d(${left}px, ${top}px, 0)`;
-  const edgeX = roomRight > 0 ? left : left + box.offsetWidth;
-  const edgeY = top + box.offsetHeight / 2;
-  const length = Math.hypot(edgeX - x, edgeY - y);
-  const angle = Math.atan2(edgeY - y, edgeX - x);
-  line.style.width = `${Math.max(0, length - 14)}px`;
-  line.style.transform = `translate3d(${x}px, ${y}px, 0) rotate(${angle}rad) translateX(14px)`;
-  line.style.opacity = facing ? '1' : '0';
+  const margin = 14;
+  const gap = 30;
+  const w = box.offsetWidth;
+  const h = box.offsetHeight;
+  const below = focus.y + gap + h < host.clientHeight - margin;
+  const top = below ? focus.y + gap : Math.max(margin, focus.y - gap - h);
+  const left = Math.min(host.clientWidth - w - margin, Math.max(margin, focus.x - 36));
+  box.style.transform = `translate3d(${Math.round(left)}px, ${Math.round(top)}px, 0)`;
+  box.dataset.side = below ? 'below' : 'above';
+  notch.value.style.left = `${Math.round(Math.min(w - 22, Math.max(14, focus.x - left - 7)))}px`;
+}
+
+function onProject(points: readonly ProjectedPoint[]) {
+  lastPoints = points;
+  const seen = new Set<string>();
+  for (const point of points) {
+    const element = badgeEls.get(point.id);
+    if (!element) continue;
+    element.style.transform = `translate3d(${Math.round(point.x + 7)}px, ${Math.round(point.y - 24)}px, 0)`;
+    element.style.opacity = '1';
+    seen.add(point.id);
+  }
+  badgeEls.forEach((element, id) => {
+    if (!seen.has(id)) element.style.opacity = '0';
+  });
+  placeCard(points.find((point) => point.id === frame.value.decision.topicId));
+  const tip = tooltip.value;
+  if (tip && hovered.value) {
+    const point = points.find((item) => item.id === hovered.value);
+    if (point) tip.style.transform = `translate3d(${Math.round(point.x)}px, ${Math.round(point.y + 18)}px, 0) translateX(-50%)`;
+  }
+}
+
+function takeOver() {
+  userTookOver = true;
+  cycle?.kill();
+  cycle = null;
 }
 
 function choose(index: number) {
-  cycleTimer?.kill();
-  cycleTimer = null;
+  takeOver();
   active.value = index;
 }
 
@@ -70,32 +125,35 @@ watch(active, async (index) => {
   scene?.setFrame(next.states, next.decision.topicId);
   if (prefersReducedMotion() || !card.value) return;
   const { gsap } = await loadLandingMotion();
-  gsap.fromTo(card.value.querySelectorAll('[data-swap]'), { y: 10, autoAlpha: 0 }, { y: 0, autoAlpha: 1, duration: 0.6, stagger: 0.06 });
+  gsap.fromTo(card.value.querySelectorAll('[data-swap]'), { y: 8, autoAlpha: 0 }, { y: 0, autoAlpha: 1, duration: 0.45, stagger: 0.05, ease: 'expo.out' });
 });
 
 onMounted(async () => {
   const reduced = prefersReducedMotion();
   const [{ createGraphScene }, motion] = await Promise.all([import('~/lib/landing-graph-scene'), loadLandingMotion()]);
   if (!canvas.value || !stage.value) return;
-  const root = document.documentElement;
   try {
-    scene = createGraphScene({
-      canvas: canvas.value,
-      concepts: LANDING_CONCEPTS,
-      reducedMotion: reduced,
-      dark: root.classList.contains('dark'),
-      onAnchor: placeCard,
-    });
+    scene = createGraphScene({ canvas: canvas.value, concepts: LANDING_CONCEPTS, reducedMotion: reduced, onProject });
   } catch {
     return;
   }
   const current = scene;
+  const host = stage.value;
+  const media = window.matchMedia('(min-width: 720px)');
+  const syncWide = () => {
+    wide = media.matches;
+    placeCard(lastPoints.find((point) => point.id === frame.value.decision.topicId));
+  };
+  syncWide();
+  media.addEventListener('change', syncWide);
+  teardown.push(() => media.removeEventListener('change', syncWide));
+
   current.resize();
   current.setFrame(frame.value.states, frame.value.decision.topicId);
   live.value = true;
 
   const resize = new ResizeObserver(() => current.resize());
-  resize.observe(stage.value);
+  resize.observe(host);
   teardown.push(() => resize.disconnect());
 
   let onScreen = true;
@@ -104,42 +162,72 @@ onMounted(async () => {
     onScreen = Boolean(entry?.isIntersecting);
     sync();
   });
-  visibility.observe(stage.value);
+  visibility.observe(host);
   document.addEventListener('visibilitychange', sync);
   teardown.push(() => {
     visibility.disconnect();
     document.removeEventListener('visibilitychange', sync);
   });
 
-  const scheme = new MutationObserver(() => current.setDark(root.classList.contains('dark')));
-  scheme.observe(root, { attributes: true, attributeFilter: ['class'] });
-  teardown.push(() => scheme.disconnect());
-
-  const host = stage.value;
   let dragX: number | null = null;
-  const onMove = (event: PointerEvent) => {
+  let moved = 0;
+  let pending = false;
+  const local = (event: PointerEvent) => {
     const rect = host.getBoundingClientRect();
-    current.setPointer(((event.clientX - rect.left) / rect.width - 0.5) * 2, ((event.clientY - rect.top) / rect.height - 0.5) * 2);
+    return { x: event.clientX - rect.left, y: event.clientY - rect.top, rect };
+  };
+  const onMove = (event: PointerEvent) => {
+    const { x, y, rect } = local(event);
+    current.setPointer((x / rect.width - 0.5) * 2, (y / rect.height - 0.5) * 2);
     if (dragX !== null) {
+      moved += Math.abs(event.clientX - dragX);
       current.dragBy(event.clientX - dragX);
       dragX = event.clientX;
+      return;
     }
+    if (event.pointerType !== 'mouse' || pending) return;
+    pending = true;
+    requestAnimationFrame(() => {
+      pending = false;
+      const id = current.pick(x, y);
+      hovered.value = id;
+      current.setHover(id);
+      host.style.cursor = id ? 'pointer' : '';
+    });
   };
   const onDown = (event: PointerEvent) => {
     if (event.pointerType === 'mouse' && event.button !== 0) return;
     dragX = event.clientX;
-    canvas.value?.setPointerCapture(event.pointerId);
+    moved = 0;
   };
-  const onUp = () => {
+  const onUp = (event: PointerEvent) => {
+    if (dragX === null) return;
     dragX = null;
     current.release();
+    if (moved > 6) {
+      takeOver();
+      return;
+    }
+    const { x, y } = local(event);
+    const id = current.pick(x, y);
+    hovered.value = id;
+    current.setHover(id);
+  };
+  const onLeave = () => {
+    current.setPointer(0, 0);
+    if (dragX === null) {
+      hovered.value = null;
+      current.setHover(null);
+    }
   };
   host.addEventListener('pointermove', onMove);
-  canvas.value.addEventListener('pointerdown', onDown);
+  host.addEventListener('pointerdown', onDown);
+  host.addEventListener('pointerleave', onLeave);
   window.addEventListener('pointerup', onUp);
   teardown.push(() => {
     host.removeEventListener('pointermove', onMove);
-    canvas.value?.removeEventListener('pointerdown', onDown);
+    host.removeEventListener('pointerdown', onDown);
+    host.removeEventListener('pointerleave', onLeave);
     window.removeEventListener('pointerup', onUp);
   });
 
@@ -147,13 +235,14 @@ onMounted(async () => {
   const { gsap } = motion;
   const build = { progress: 0 };
   const pulse = { value: 0 };
-  gsap.to(build, { progress: 1, duration: 2.6, ease: 'power2.out', delay: 0.15, onUpdate: () => current.setAssembly(build.progress) });
+  gsap.to(build, { progress: 1, duration: 2.2, ease: 'power2.out', delay: 0.1, onUpdate: () => current.setAssembly(build.progress) });
   const pulseTween = gsap.to(pulse, { value: 1, duration: 1.8, ease: 'sine.out', repeat: -1, onUpdate: () => current.setPulse(pulse.value) });
   const advance = () => {
-    active.value = (active.value + 1) % STORY_FRAMES.length;
-    cycleTimer = gsap.delayedCall(4.6, advance);
+    if (userTookOver) return;
+    if (onScreen && !document.hidden) active.value = (active.value + 1) % STORY_FRAMES.length;
+    cycle = gsap.delayedCall(5, advance);
   };
-  cycleTimer = gsap.delayedCall(5.2, advance);
+  cycle = gsap.delayedCall(5.5, advance);
   teardown.push(() => {
     pulseTween.kill();
     gsap.killTweensOf(build);
@@ -161,7 +250,7 @@ onMounted(async () => {
 });
 
 onBeforeUnmount(() => {
-  cycleTimer?.kill();
+  cycle?.kill();
   teardown.forEach((stop) => stop());
   scene?.dispose();
   scene = null;
@@ -169,44 +258,53 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <figure class="home-graph" :class="{ 'is-live': live, 'is-anchored': anchored }" :data-kind="frame.decision.rationaleKind">
-    <div ref="stage" class="home-graph__stage">
-      <svg class="home-graph__poster" viewBox="0 0 400 400" aria-hidden="true" focusable="false">
-        <line v-for="(edge, i) in poster.edges" :key="i" :x1="edge.a.x" :y1="edge.a.y" :x2="edge.b.x" :y2="edge.b.y" class="home-graph__edge" />
-        <circle
-          v-for="node in poster.nodes"
-          :key="node.id"
-          :cx="node.x"
-          :cy="node.y"
-          :r="node.state === 'tint' || node.state === 'locked' ? 4.2 : 7"
-          :class="['home-graph__dot', `home-graph__dot--${node.state === 'tint' ? `l${node.level}` : node.state}`]"
-        />
-      </svg>
-      <canvas ref="canvas" class="home-graph__canvas" role="img" :aria-label="C.hero.graphLabel" />
-      <span ref="leader" class="home-graph__leader" aria-hidden="true" />
-      <div ref="card" class="home-graph__card" :data-kind="frame.decision.rationaleKind" aria-live="polite">
-        <p class="home-graph__verdict" data-swap>{{ frame.verdict }}</p>
-        <p class="home-graph__reason" data-swap>{{ frame.reason }}</p>
+  <figure class="home-graph" :class="{ 'is-live': live }" :data-kind="frame.decision.rationaleKind">
+    <div class="home-graph__frame">
+      <div ref="stage" class="home-graph__stage">
+        <svg class="home-graph__poster" :viewBox="poster.viewBox" preserveAspectRatio="xMidYMid meet" aria-hidden="true" focusable="false">
+          <line v-for="(edge, i) in poster.edges" :key="i" v-bind="edge" class="home-graph__edge" />
+          <circle v-for="node in poster.nodes" :key="node.id" :cx="node.x" :cy="node.y" :r="node.r" :class="`home-graph__dot home-graph__dot--${node.state}`" />
+        </svg>
+        <canvas ref="canvas" class="home-graph__canvas" aria-hidden="true" />
+        <span class="home-graph__axis home-graph__axis--start" aria-hidden="true">Dasar</span>
+        <span class="home-graph__axis home-graph__axis--end" aria-hidden="true">Lanjutan</span>
+        <span class="home-graph__demo">{{ C.graph.demo }}</span>
+        <span class="home-graph__hint" aria-hidden="true">{{ C.graph.hint }}</span>
+        <span v-for="badge in badges" :key="badge.id" :ref="setBadge(badge.id)" class="home-graph__badge" :data-state="badge.state" aria-hidden="true">
+          <Icon :name="STATE_ICON[badge.state]" />
+        </span>
+        <span v-show="hovered" ref="tooltip" class="home-graph__tooltip" aria-hidden="true">
+          <strong>{{ hovered ? conceptName(hovered) : '' }}</strong>
+          <span :data-state="hoveredState">{{ STATE_LABEL[hoveredState] }}</span>
+        </span>
       </div>
-      <p class="home-graph__hint" aria-hidden="true">{{ C.hero.graphHint }}</p>
+      <div ref="card" class="home-graph__card" :data-kind="frame.decision.rationaleKind">
+        <span ref="notch" class="home-graph__notch" aria-hidden="true" />
+        <p class="home-graph__card-title" data-swap>{{ copy.title }}</p>
+        <p class="home-graph__card-concept" data-swap>{{ frame.concept }}</p>
+        <div class="home-graph__meter" data-swap>
+          <p>
+            <span>{{ frame.measured.isPrerequisite ? `${C.graph.prerequisiteLabel}: ${frame.measured.name}` : C.graph.masteryLabel }}</span>
+            <strong>{{ formatPercent(frame.measured.value) }}</strong>
+          </p>
+          <span class="home-graph__bar" role="presentation"><i :style="{ width: formatPercent(frame.measured.value) }" /></span>
+        </div>
+        <p class="home-graph__card-note" data-swap>{{ copy.note }}</p>
+      </div>
     </div>
     <figcaption class="home-graph__caption">
-      <div class="home-graph__frames" role="group" :aria-label="C.hero.framesLabel">
-        <button
-          v-for="(label, i) in C.hero.frames"
-          :key="label"
-          type="button"
-          class="home-graph__frame"
-          :aria-pressed="active === i"
-          @click="choose(i)"
-        >
+      <p class="home-sr" aria-live="polite">{{ summary }}</p>
+      <div class="home-switch" role="group" :aria-label="C.graph.scenariosLabel">
+        <button v-for="(label, i) in C.graph.scenarios" :key="label" type="button" class="home-switch__option" :aria-pressed="active === i" @click="choose(i)">
           {{ label }}
         </button>
       </div>
-      <ul class="home-graph__legend">
-        <li v-for="item in C.hero.legend" :key="item.state"><i :class="`home-graph__swatch home-graph__swatch--${item.state}`" aria-hidden="true" />{{ item.label }}</li>
+      <ul class="home-legend">
+        <li v-for="item in C.graph.legend" :key="item.state">
+          <span class="home-legend__key" :data-state="item.state" aria-hidden="true"><Icon :name="STATE_ICON[item.state as NodeState]" /></span>
+          {{ item.label }}
+        </li>
       </ul>
-      <p class="home-graph__note">{{ C.hero.sampleNote }}</p>
     </figcaption>
   </figure>
 </template>

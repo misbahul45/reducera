@@ -8,4 +8,5 @@ export const LANDING_FACTS = {
   passScore: 0.7,
   passEvidence: 3,
   levels: 12,
+  creatorEligibility: 0.85,
 } as const;

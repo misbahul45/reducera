@@ -40,6 +40,10 @@ describe('landing facts match the implementation they advertise', () => {
     expect(numberAfter(policy, /export const PASS_EVIDENCE = (\d+);/)).toBe(LANDING_FACTS.passEvidence);
   });
 
+  it('states the creator eligibility score', () => {
+    expect(numberAfter(read('src/v1/learner-model/mastery/topic-aggregate.ts'), /export const ELIGIBILITY_SCORE = ([\d.]+);/)).toBe(LANDING_FACTS.creatorEligibility);
+  });
+
   it('counts the default level thresholds', () => {
     const source = read('src/v1/gamify/me/level-progress.ts');
     const block = source.slice(source.indexOf('DEFAULT_LEVELS'));
