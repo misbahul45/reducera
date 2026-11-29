@@ -10,10 +10,10 @@ Monorepo with a single root `.git` and a single root `.env` (never create `.env`
 
 | Dir | Service | Stack | Port |
 |---|---|---|---|
-| `services/api/` | `api` | NestJS 11 + Prisma 7 (PostgreSQL), BullMQ, Socket.IO/SSE, Zod | 3002 |
-| `services/ai-api/` | `ai-api` + `celery-worker` + `celery-chat-worker` | FastAPI, LangChain/LangGraph, LlamaIndex, Celery, Qdrant | 3003 |
+| `services/api/` | `api` | NestJS 11 + Prisma 7 (PostgreSQL with pgvector), QStash jobs, SSE over Redis pub/sub, Zod | 3002 |
+| `services/ai-api/` | `ai-api` | FastAPI, LangChain/LangGraph, LlamaIndex, QStash tasks | 3003 |
 | `apps/web/` | `web` | Nuxt 4, Nuxt UI, Pinia, TanStack Query | 3000 |
-| `infra/nginx/`, `infra/postgres/`, `infra/qdrant/` | infra config | | 80/443 |
+| `infra/nginx/`, `infra/postgres/` | infra config | | 80/443 |
 
 The compose stack also has `sandbox-db`, a second PostgreSQL (no host port, data in `tmpfs`) that only runs SQL written by learners in the sandbox; `api` reaches it with `SANDBOX_DATABASE_URL` as the restricted role `sandbox_runner`, and it holds no application data. The sandbox hub (`/sandbox`) sends a course to accounting journals, the SQL playground or the UTBK tryout generator (ADR-025).
 
@@ -53,7 +53,6 @@ web-tools pnpm vitest run app/lib/__tests__/studio.test.ts
 web-tools pnpm build                                 # then: docker compose build web && docker compose up -d --no-deps web
 ai-tools pytest -q
 ai-tools pytest config/__tests__/test_rate_limit.py::test_name
-ai-tools pytest --noconftest utils/tools/__tests__/test_memory.py   # needs the qdrant service
 repo-tools bash scripts/check-ownership-rules.sh
 repo-tools bash infra/scripts/check-theme-sync.sh
 repo-tools python scripts/check-compose-env.py
@@ -63,7 +62,7 @@ Build the tool images once with `docker compose --profile tools build api-tools 
 
 CI (`.github/workflows/ci.yml`) runs only two jobs: `bash scripts/check-ownership-rules.sh` (the `AGENTS.md` detection greps) and the `api` suite (`prisma migrate deploy` against a Postgres 15 service, then `pnpm jest --silent`). `ai-api` and `web` tests are not in CI, so run them through the tool containers. Run the ownership script after any cross-service change. `infra/scripts/check-theme-sync.sh` fails when `services/api/prisma/seed-data/reducera-ocean.theme.json` and `apps/web/app/theme/reducera-ocean.theme.json` differ; the two copies must stay byte-identical.
 
-Pytest `testpaths` are `tests`, `__tests__`, `config/__tests__`, `utils/tools/__tests__`, and `v1` (tests colocated with features). `python_files` is `test_*.py` and `*_test.py`, with `pythonpath = ["."]` and `--import-mode=importlib`, because most packages have no `__init__.py` (duplicate basenames such as `service.py` collide, and `config/celery.py` would shadow the real `celery` package under the default import mode). `utils/tools/__tests__/test_memory.py` needs a reachable Qdrant, so `conftest.py` ignores it. Every public `ai-api` route that spends LLM budget must authenticate the caller (`config/user_auth.py::authenticated_user`) and bind `userId` to it; `@rate_limit` raises at import time if the endpoint has no `request: Request` parameter.
+Pytest `testpaths` are `tests`, `__tests__`, `config/__tests__`, `utils/tools/__tests__`, and `v1` (tests colocated with features). `python_files` is `test_*.py` and `*_test.py`, with `pythonpath = ["."]` and `--import-mode=importlib`, because most packages have no `__init__.py` (duplicate basenames such as `service.py` collide under the default import mode). Every public `ai-api` route that spends LLM budget must authenticate the caller (`config/user_auth.py::authenticated_user`) and bind `userId` to it; `@rate_limit` raises at import time if the endpoint has no `request: Request` parameter.
 
 `apps/web/`: tests are `vitest run` (node environment, picks up `app/**/*.test.ts` and `app/**/__tests__/**`); `web-tools` mounts the whole repository because some tests read files of `services/api`. `pnpm build:assets` (`scripts/build-brand-assets.mjs`) also runs in `web-tools`. There is no host dev server: change the code, rebuild the `web` image and restart it.
 
@@ -73,20 +72,33 @@ Web is SSR (`ssr: true`): content and theme must be in the first HTML, no `Math.
 
 This is the rule most likely to be broken by a well-meaning change:
 
-- `api` is the **only** service that touches PostgreSQL/Prisma, and the only place auth/ownership checks live. It must not call LLM providers or Qdrant.
-- `ai-api` (and `celery-worker`) own Qdrant, LLM clients, and Tavily. They must not receive `DATABASE_URL` or use Prisma/SQLAlchemy. When they need DB data they call `api` over HTTP. `AGENTS.md` says to forward the user's bearer token; the target is signed service identity (proposed in `docs/decisions/ADR-007-ai-api-service-boundary.md`, `AGENTS.md` not yet amended). Today the resource flow uses signed `/internal` routes and the other calls still forward the token to user-facing, ownership-checked endpoints.
+- `api` is the **only** service that touches PostgreSQL/Prisma, and the only place auth/ownership checks live. It must not call LLM providers or embedding endpoints. It also owns the pgvector `VectorChunk` table; `ai-api` reads and writes vectors only through the signed `/internal/vectors/*` routes.
+- `ai-api` owns the LLM clients, the embedding calls and Tavily. It must not receive `DATABASE_URL` or use Prisma/SQLAlchemy, and it has no vector store of its own. When it needs DB data it calls `api` over HTTP. `AGENTS.md` says to forward the user's bearer token; the target is signed service identity (proposed in `docs/decisions/ADR-007-ai-api-service-boundary.md`, `AGENTS.md` not yet amended). Today the resource flow uses signed `/internal` routes and the other calls still forward the token to user-facing, ownership-checked endpoints.
 - When `api` needs AI (embedding, generation, RAG), it calls `ai-api` over HTTP.
 - Missing capability on the owner service → add an endpoint there; never bypass. Migration order for existing violations is in `AGENTS.md` ("Migration of existing violations").
 
 No boundary violation is open. `api` has no LLM or embedding code, dependency or credential; the former Gemini call in `common/lib/embeding.ts` had no callers and was deleted. The grep patterns in `AGENTS.md` ("Detection") define violations; run them after cross-service changes.
 
-AI providers (only `ai-api` and `celery-worker` get these): the LLM is one OpenAI-compatible gateway (`OPENAI_API_KEY`, `OPENAI_BASE_URL`; the project uses `https://ai.flaz.id/v1`) with two modes built in `services/ai-api/config/providers.py`: flash (`OPENAI_MODEL_FLASH`, `OPENAI_MAX_TOKENS`, `pipeline.llm`) and thinking (`OPENAI_MODEL_THINKING`, `OPENAI_THINKING_MAX_TOKENS`, `pipeline.llm_thinking`); embeddings come from `EMBEDDING_PROVIDER`: `huggingface` (Hugging Face Inference: `HF_TOKEN`, `HF_EMBEDDING_MODEL`, `HF_EMBEDDING_URL`) or `local` (the same `BAAI/bge-m3` on CPU from the read-only `./models/bge-m3` mount, `config/local_embedding.py`, ADR-030; fetch the weights with `ai-tools python scripts/prefetch_embedding_model.py BAAI/bge-m3 /repo/models/bge-m3`), both with `EMBEDDING_DIM`. Google Gemini credentials are gone (a `gemini/...` model id served by the gateway is allowed). Changing the embedding model or dimension needs new Qdrant collection names and a re-embed; `ai-api` refuses to start on a vector-size mismatch. A developer's personal `HF_TOKEN` stays in the git-ignored root `.env` only.
+AI providers (only `ai-api` gets these): the LLM is one OpenAI-compatible gateway (`OPENAI_API_KEY`, `OPENAI_BASE_URL`; the root `.env` sets the endpoint, currently Mistral) with two modes built in `services/ai-api/config/providers.py`: flash (`OPENAI_MODEL_FLASH`, `OPENAI_MAX_TOKENS`, `pipeline.llm`) and thinking (`OPENAI_MODEL_THINKING`, `OPENAI_THINKING_MAX_TOKENS`, `pipeline.llm_thinking`); embeddings come from `EMBEDDING_PROVIDER`: `mistral` (the default: `mistral-embed`, 1024 dimensions, `MISTRAL_API_KEY`, falling back to `OPENAI_API_KEY` only when `OPENAI_BASE_URL` points to `api.mistral.ai`) or `huggingface` (`HF_TOKEN`, `HF_EMBEDDING_MODEL`, `HF_EMBEDDING_URL`), both with `EMBEDDING_DIM` (must equal the `vector(1024)` column). The local CPU provider and its `./models` weights are gone ([ADR-031](docs/decisions/ADR-031-vercel-neon-upstash-deployment.md)); the `models/` folder can be deleted. Changing the embedding model or dimension needs a re-embed of every document (and a migration when the dimension changes). Google Gemini credentials are gone (a `gemini/...` model id served by the gateway is allowed). A developer's personal `HF_TOKEN` stays in the git-ignored root `.env` only.
 
-Redis serves three roles: app cache, BullMQ broker (`api`, see `services/api/src/v1/queue/`), and Celery broker (`ai-api`). Embedding/indexing work runs as Celery tasks (`v1/*/workers.py`, `config/celery.py`).
+Redis serves two roles: app cache and the pub/sub bus that carries SSE events between instances (`services/api/src/v1/sse/sse-bus.service.ts`); `REDIS_URL` (`rediss://` for Upstash) overrides `REDIS_HOST`/`REDIS_PORT`. It is not a job broker.
 
-### Celery in dev and prod
+### Background work: QStash in prod, inline in compose
 
-`main.py` does not spawn Celery (`services/ai-api/__tests__/test_main_no_subprocess_spawn.py` fails if `Popen` returns) and the `ai-api` image only runs uvicorn. Both `docker-compose.yml` and `docker-compose.prod.yml` define two workers that consume the tasks in `v1/*/workers.py` (the routers enqueue them with `.delay()`): `celery-worker` takes the default `celery` queue (resource extract and embedding, lesson content generation, personality quiz generation) and `celery-chat-worker` takes the `chat` queue (chat replies and chat actions, routed in `config/celery.py`), so a reply never waits behind the material of a whole learning path. When one of those requests never completes, check `docker compose ps celery-worker celery-chat-worker` first. Recreate both workers together with `ai-api` after a change in `services/ai-api`: the chat and lesson pipelines run in the worker image.
+There is no worker service. `main.py` does not spawn processes (`services/ai-api/__tests__/test_main_no_subprocess_spawn.py` fails if `Popen` returns) and the `ai-api` image only runs uvicorn.
+
+- `ai-api`: the tasks in `v1/*/workers.py` use `@task(...)` from `config/task_queue.py`, and the routers enqueue them with `.delay()`. `TASK_BACKEND=inline` (compose) runs them in a thread pool with retries; `TASK_BACKEND=qstash` publishes them to Upstash QStash, which calls back `POST /ai/v1/tasks/:name` (`v1/tasks/router.py`) with a signed request: 401 for a bad or replayed signature, 489 plus `Upstash-NonRetryable-Error` for a task that must not be retried, 500 for a failure QStash should retry. Chat tasks go through the named queue `chat` (`QSTASH_CHAT_PARALLELISM`; the free QStash plan allows 2), so a reply never waits behind the material of a whole learning path.
+- `api`: jobs register in `services/api/src/v1/jobs/` (`job-names.ts`, handlers next to their feature) and run through `JobsService.enqueue`. `JOBS_BACKEND=inline` runs them in process; `qstash` publishes to `POST /api/v1/internal/jobs/:name`, guarded by `QStashOnly()`. `API_PUBLIC_URL` and `AI_API_PUBLIC_URL` must be the public origins QStash calls, because the signature covers the URL. Cron schedules (`CRON_TZ=Asia/Jakarta`, ids prefixed `reducera-`) are created with `pnpm exec tsx src/v1/jobs/sync-job-schedules.ts` (`QSTASH_TOKEN`, `QSTASH_URL`, `API_PUBLIC_URL`).
+- When a request that needs the AI never completes in compose, read `docker compose logs ai-api api`; there is no worker to check. After a change in `services/ai-api`, rebuild and recreate `ai-api` only.
+
+### Vercel deployment
+
+Three Vercel projects (`reducera-api`, `reducera-ai`, `reducera-web`, region `sin1`) deploy with the Vercel CLI from `services/api`, `services/ai-api` and `apps/web`; Postgres is Neon (project `reducera`, plus `reducera-sandbox` for learner SQL) and Redis plus QStash are Upstash. Details and limits are in [ADR-031](docs/decisions/ADR-031-vercel-neon-upstash-deployment.md). Points that bite:
+
+- `api` is not deployed from `src/main.ts`. `pnpm run build` compiles to `dist` (`tsc-alias` rewrites the `@/` imports), `pnpm run bundle:vercel` bundles `dist/serverless.js` with esbuild into `api/handler.js` (ESM-only dependencies such as `@arcjet/nest` cannot be `require`d by the Vercel runtime), and `api/index.js` is a stub that requires it. `src/main.ts` (compose, `node dist/main.js`) and `src/serverless.ts` (Vercel) both use `createApp()` from `src/bootstrap.ts`.
+- `api` reads `prisma/seed-data/**` at run time, so `vercel.json` lists it in `includeFiles`.
+- `web` rewrites `/api/*` and `/ai/*` to the other two projects (`apps/web/vercel.json`), so cookies stay on one origin. SSE through the rewrite ends at the function limit and `EventSource` reconnects; the chat also polls while a reply is pending.
+- Environment variables are set per Vercel project with `vercel env add NAME production` (use `--sensitive` for secrets); `DATABASE_URL` is the pooled Neon URL, migrations use the direct URL.
 
 `AGENTS.md` refers to `docker-compose.build.yml` for production builds; that file does not exist in the repo.
 
@@ -120,11 +132,11 @@ Redis serves three roles: app cache, BullMQ broker (`api`, see `services/api/src
 - The dev database has no migration history; baseline it with `prisma migrate resolve --applied` for the five pre-Phase-1 migrations before `migrate deploy` (steps in `docs/architecture/PHASE_1_REPORT.md`).
 - HTTP tests use `src/test-utils/http-harness.ts` (real Roles/Ownership guards and exception filters, fake login via `x-test-user`). Database tests need a scratch database, never the dev one: set `TEST_DATABASE_URL` (schema at head) and `TEST_LEGACY_DATABASE_URL` (legacy data for the entitlement backfill); without them those suites skip.
 - Python tests run in `ai-tools` (the `deps` stage of the `ai-api` image has the runtime and dev dependencies); the whole suite passes there.
-- `INTERNAL_AI_API_SECRET` must be set in the root `.env` for `api`, `ai-api` and the celery worker.
+- `INTERNAL_AI_API_SECRET` must be set in the root `.env` for `api` and `ai-api`; `INTERNAL_API_SECRET` for both as well.
 
 ### AI layout (`services/ai-api`)
 
-Feature packages under `v1/` (`learning`, `resources`, `users_steps`), each with `router.py`, `dto.py`, `service.py`, `workers.py`, and pipeline modules (LangGraph/LangChain). `config/` holds env loading (`ENVS`), Celery app, embedding pipeline, rate limiting, URL allowlist, prompt segmentation. `utils/tools/` holds agent tools (web search, memory).
+Feature packages under `v1/` (`learning`, `resources`, `users_steps`), each with `router.py`, `dto.py`, `service.py`, `workers.py`, and pipeline modules (LangGraph/LangChain). `config/` holds env loading (`ENVS`), the task queue, embedding pipeline, the api-backed vector store, rate limiting, URL allowlist, prompt segmentation. `utils/tools/` holds agent tools (web search, memory).
 
 ## Docs
 

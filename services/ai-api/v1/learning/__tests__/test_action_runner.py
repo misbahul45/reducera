@@ -75,7 +75,7 @@ class TestQuiz:
         assert body["title"] == "Latihan jurnal" and len(body["questions"]) == 3
         assert body["questions"][0]["distractors"] == {"Utang usaha": "normal_balance_confusion"}
         sent = messages(write)
-        assert sent[0] == {"text": action_runner.STATUS["QUIZ"], "status": "PROCESSING"}
+        assert sent[0] == {"text": action_runner.STATUS["QUIZ"], "stage": "GENERATING_QUIZ", "status": "PROCESSING"}
         assert sent[-1]["status"] == "COMPLETED"
         assert sent[-1]["actions"] == [{"type": "OPEN_QUIZ", "quizId": "quiz-9"}]
         assert "3 soal" in sent[-1]["text"]

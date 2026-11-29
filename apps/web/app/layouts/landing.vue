@@ -1,5 +1,5 @@
 <template>
-  <div class="lp">
+  <div class="home-shell">
     <slot />
   </div>
 </template>

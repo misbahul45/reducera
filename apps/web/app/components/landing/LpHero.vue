@@ -1,71 +1,56 @@
 <script setup lang="ts">
 import { LANDING_COPY as C } from '~/lib/landing-copy';
+import { loadLandingMotion, prefersReducedMotion } from '~/lib/landing-motion';
 
-const sampleWeek = [
-  { name: 'Sen', state: 'done' },
-  { name: 'Sel', state: 'done' },
-  { name: 'Rab', state: 'done' },
-  { name: 'Kam', state: 'frozen' },
-  { name: 'Jum', state: 'done' },
-  { name: 'Sab', state: 'done' },
-  { name: 'Min', state: 'today' },
-] as const;
+const user = useState('user');
+const shapes = ref<HTMLElement | null>(null);
+
+onMounted(async () => {
+  if (prefersReducedMotion() || !shapes.value) return;
+  const { gsap } = await loadLandingMotion();
+  shapes.value.querySelectorAll<SVGElement>('[data-float]').forEach((shape, i) => {
+    gsap.to(shape, { y: i % 2 ? 10 : -12, rotation: i % 2 ? -14 : 18, duration: 3.2 + i * 0.6, ease: 'sine.inOut', yoyo: true, repeat: -1 });
+  });
+});
 </script>
 
 <template>
-  <section class="lp-hero" aria-labelledby="hero-title">
-    <div class="lp-container lp-hero__inner">
-      <h1 id="hero-title" class="lp-hero__title">
-        {{ C.hero.headlineA }} <em class="lp-accent">{{ C.hero.accentA }}</em>{{ C.hero.headlineB }} <em>{{ C.hero.accentB }}</em>
-      </h1>
-      <p class="lp-hero__sub">{{ C.hero.sub }}</p>
-      <div class="lp-hero__actions">
-        <NuxtLink to="/register" class="lp-btn">{{ C.hero.primary }}</NuxtLink>
-        <a href="#cara-kerja" class="lp-link lp-link--arrow">{{ C.hero.secondary }}</a>
-      </div>
-
-      <figure class="lp-demo" :aria-label="`${C.hero.demoLabel}: streak, XP, dan pencapaian`">
-        <div class="lp-demo__grid">
-          <div class="lp-demo__card">
-            <div class="lp-demo__row">
-              <GameIcon name="streak" :size="44" decorative />
-              <div>
-                <p class="lp-demo__big">7 hari</p>
-                <p class="lp-demo__small">Streak aman hari ini</p>
-              </div>
-            </div>
-            <ol class="lp-week" aria-label="Contoh streak tujuh hari">
-              <li v-for="day in sampleWeek" :key="day.name" :class="`lp-week__day lp-week__day--${day.state}`">
-                <span>{{ day.name }}</span>
-                <i aria-hidden="true">
-                  <GameIcon v-if="day.state === 'done'" name="streak" :size="16" decorative />
-                  <GameIcon v-else-if="day.state === 'frozen'" name="freeze" :size="16" decorative />
-                </i>
-              </li>
-            </ol>
-          </div>
-          <div class="lp-demo__card">
-            <div class="lp-demo__row">
-              <GameIcon name="xp" :size="44" decorative />
-              <div>
-                <p class="lp-demo__big">+50 XP</p>
-                <p class="lp-demo__small">Konsep lulus: Persamaan Akuntansi</p>
-              </div>
-            </div>
-            <div class="lp-bar" role="img" aria-label="Contoh kemajuan level, 81 persen"><span style="width: 81%" /></div>
-            <p class="lp-demo__small">Level 1 · 19 XP lagi ke level 2</p>
-          </div>
-          <div class="lp-demo__card lp-demo__card--wide">
-            <div class="lp-demo__row">
-              <GameIcon name="badge" :size="44" decorative />
-              <div>
-                <p class="lp-demo__big">Seminggu Penuh</p>
-                <p class="lp-demo__small">Pencapaian baru · pembeku streak diperoleh</p>
-              </div>
-            </div>
-          </div>
+  <section class="home-hero" aria-labelledby="hero-title">
+    <div class="home-container home-hero__grid">
+      <div class="home-hero__copy">
+        <h1 id="hero-title" class="home-hero__title"><LpEm :text="C.hero.title" /></h1>
+        <p class="home-hero__sub">{{ C.hero.sub }}</p>
+        <div class="home-start">
+          <h2 class="home-start__title">{{ C.hero.startTitle }}</h2>
+          <ul class="home-start__list">
+            <li v-for="role in C.hero.roles" :key="role.id">
+              <NuxtLink :to="user ? role.member : role.guest" class="home-start__role" :data-tone="role.tone">
+                <span class="home-start__text">
+                  <strong>{{ role.title }}</strong>
+                  <span>{{ role.body }}</span>
+                </span>
+                <Icon name="lucide:chevron-right" class="home-start__chevron" aria-hidden="true" />
+              </NuxtLink>
+            </li>
+          </ul>
+          <p v-if="!user" class="home-start__signin">{{ C.hero.signInPrompt }} <NuxtLink to="/login">{{ C.auth.signIn }}</NuxtLink></p>
         </div>
-      </figure>
+      </div>
+      <div ref="shapes" class="home-hero__visual">
+        <svg class="home-hero__shape home-hero__shape--star" viewBox="0 0 40 40" aria-hidden="true" data-float>
+          <path d="M20 2c1.6 9.4 8.6 16.4 18 18-9.4 1.6-16.4 8.6-18 18-1.6-9.4-8.6-16.4-18-18 9.4-1.6 16.4-8.6 18-18Z" />
+        </svg>
+        <svg class="home-hero__shape home-hero__shape--pentagon" viewBox="0 0 40 40" aria-hidden="true" data-float>
+          <path d="M20 3 37 15.4 30.5 35.5h-21L3 15.4Z" />
+        </svg>
+        <svg class="home-hero__shape home-hero__shape--square" viewBox="0 0 40 40" aria-hidden="true" data-float>
+          <rect x="6" y="6" width="28" height="28" rx="6" />
+        </svg>
+        <svg class="home-hero__shape home-hero__shape--triangle" viewBox="0 0 40 40" aria-hidden="true" data-float>
+          <path d="M20 5 36 34H4Z" />
+        </svg>
+        <LpGraph />
+      </div>
     </div>
   </section>
 </template>

@@ -753,6 +753,7 @@ model ChatMessage {
   text      String?
   role      ChatRole
   status    MessageStatus @default(PENDING)
+  stage     ChatMessageStage?
   citations Json?
   actions   Json?
   content   Content?      @relation("MessageToContent")
@@ -1065,6 +1066,17 @@ enum MessageStatus {
   PROCESSING
   COMPLETED
   FAILED
+}
+
+enum ChatMessageStage {
+  PREPARING
+  RETRIEVING
+  SEARCHING_WEB
+  RECALLING
+  COMPOSING
+  WRITING
+  GENERATING_QUIZ
+  REWRITING_MATERIAL
 }
 
 enum ChatRole {
@@ -2809,4 +2821,31 @@ model GamificationLedger {
   @@index([userId, createdAt])
   @@index([userId, ruleId, conceptId])
   @@index([userId, kind])
+}
+
+model VectorChunk {
+  id          String                 @id @default(uuid())
+  collection  String
+  chunkId     String
+  source      String?
+  content     String
+  status      String?
+  domainId    String?
+  accessScope String?
+  ownerId     String?
+  tenantId    String?
+  conceptIds  String[]               @default([])
+  sourceKind  String?
+  userId      String?
+  memoryType  String?
+  metadata    Json                   @default("{}")
+  embedding   Unsupported("vector(1024)")
+  createdAt   DateTime               @default(now())
+  updatedAt   DateTime               @updatedAt
+
+  @@unique([collection, chunkId])
+  @@index([collection, status, domainId, accessScope])
+  @@index([collection, userId, memoryType])
+  @@index([collection, source])
+  @@index([conceptIds], type: Gin)
 }

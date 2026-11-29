@@ -1,0 +1,9 @@
+node_modules
+dist
+test
+tmp
+.pytest_cache
+Dockerfile
+.dockerignore
+README.md
+api/handler.js

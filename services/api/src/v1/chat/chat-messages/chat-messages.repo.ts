@@ -92,13 +92,16 @@ export class ChatMessagesRepo {
 
     async updateReply(id:string, values:InternalUpdateChatMessageDtoType){
         return errorHandler(async()=>{
-            const { text, status, citations, actions } = validation(InternalUpdateChatMessageDto, values)
+            const { text, status, stage, citations, actions } = validation(InternalUpdateChatMessageDto, values)
             const json = (value: unknown) => (value === null ? Prisma.JsonNull : (value as Prisma.InputJsonValue))
+            const settled = status !== undefined && status !== 'PENDING' && status !== 'PROCESSING'
+            const nextStage = settled ? null : stage
             return await this.prisma.chatMessage.update({
                 where:{id},
                 data:{
                     text,
                     ...(status !== undefined ? { status } : {}),
+                    ...(nextStage !== undefined ? { stage: nextStage } : {}),
                     ...(citations !== undefined ? { citations: json(citations) } : {}),
                     ...(actions !== undefined ? { actions: json(actions) } : {}),
                 }

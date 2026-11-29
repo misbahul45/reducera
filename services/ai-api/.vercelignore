@@ -1,0 +1,11 @@
+.venv
+__pycache__
+.pytest_cache
+tests
+__tests__
+test_*.py
+conftest.py
+scripts
+Dockerfile
+.dockerignore
+README.md

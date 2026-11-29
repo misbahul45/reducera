@@ -52,8 +52,6 @@ nohup.out
 
 db_data/
 infra/postgres/data/
-infra/qdrant/storage/
-infra/qdrant/snapshots/
 infra/nginx/certs/
 *.dump
 *.sql.gz
@@ -69,3 +67,5 @@ blob-report/
 .DS_Store
 Thumbs.db
 /models/
+/services/api/api/handler.js
+/services/api/public/

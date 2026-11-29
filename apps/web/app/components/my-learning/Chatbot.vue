@@ -4,13 +4,16 @@ import type { User } from '~/interfaces/auth'
 import type { BaseChatMessage } from '~/interfaces/chats/chatMessage'
 import type { PendingImage } from '~/interfaces/chats/chatAttachment'
 import type { ChatAction, RunnableAction } from '~/interfaces/chats/chatExtras'
-import { QUICK_ACTIONS, STARTERS, MESSAGE_MAX, actionLabel, canSend, greeting, isBusy, isRunnable, normalizeActions } from '~/lib/chat'
+import { CONNECTING_LABEL, QUICK_ACTIONS, STARTERS, MESSAGE_MAX, actionLabel, canSend, greeting, isBusy, isRunnable, normalizeActions } from '~/lib/chat'
 import { ATTACHMENT_ACCEPT, ATTACHMENTS_PER_MESSAGE, checkImage, imageFiles, isUploading, issueText, pastedImages, readyIds } from '~/lib/chat-attachments'
 import { draftFromReply } from '~/lib/notes'
 import { chatAttachmentService } from '~/services/chat/chatAttachments'
+import { keepStream, type StreamHandle } from '~/lib/event-stream'
+import { authService } from '~/services/auth'
 import { chatMessageService } from '~/services/chat/chatMessages'
 import { noteService } from '~/services/notes'
 import ChatMessageItem from './ChatMessageItem.vue'
+import ChatThinking from './ChatThinking.vue'
 import CoreAvatar from './CoreAvatar.vue'
 import NoteComposerDialog from './NoteComposerDialog.vue'
 
@@ -23,6 +26,8 @@ const props = defineProps<{
 const emit = defineEmits<{ 'auto-started': [] }>()
 
 const POLL_MS = 3000
+const REFRESH_GAP_MS = 350
+const NEAR_BOTTOM_PX = 96
 const INPUT_MAX_HEIGHT = 200
 
 const toast = useToast()
@@ -49,45 +54,77 @@ const waitingForReply = computed(() => messages.value.some((message) => message.
 const uploading = computed(() => isUploading(pending.value))
 const imageCount = computed(() => readyIds(pending.value).length)
 const locked = computed(() => waitingForReply.value || sending.value)
+const connecting = computed(() => sending.value && !waitingForReply.value)
 const sendable = computed(() => canSend(draft.value, locked.value || uploading.value, imageCount.value))
 const learnerName = computed(() => (user.value?.name ?? '').trim().split(/\s+/)[0] || 'Kamu')
 
-let source: EventSource | null = null
+let stream: StreamHandle | null = null
 let timer: ReturnType<typeof setInterval> | null = null
+let refreshTimer: ReturnType<typeof setTimeout> | undefined
+let refreshedAt = 0
+let pinned = true
+
+function scheduleRefresh() {
+  const wait = REFRESH_GAP_MS - (Date.now() - refreshedAt)
+  if (wait <= 0) {
+    refreshedAt = Date.now()
+    void refreshChatMessages()
+    return
+  }
+  if (refreshTimer) return
+  refreshTimer = setTimeout(() => {
+    refreshTimer = undefined
+    refreshedAt = Date.now()
+    void refreshChatMessages()
+  }, wait)
+}
 
 onMounted(() => {
   restore()
   setAvailable(true)
-  source = chatMessageService.listenChatMessages()
-  source.onmessage = (event) => {
-    try {
-      const data = JSON.parse(event.data)
-      if (data?.chatId === props.chatId) refreshChatMessages()
-    } catch {
-      return
-    }
-  }
+  stream = keepStream({
+    open: () => chatMessageService.listenChatMessages(),
+    refresh: () => authService.refreshToken(),
+    onMessage: (event) => {
+      try {
+        const data = JSON.parse(event.data)
+        if (data?.chatId === props.chatId) scheduleRefresh()
+      } catch {
+        return
+      }
+    },
+  })
   timer = setInterval(() => {
-    if (waitingForReply.value) refreshChatMessages()
+    if (waitingForReply.value) scheduleRefresh()
   }, POLL_MS)
   mounted.value = true
 })
 
 onBeforeUnmount(() => {
   setAvailable(false)
-  source?.close()
+  stream?.close()
   if (timer) clearInterval(timer)
+  if (refreshTimer) clearTimeout(refreshTimer)
   pending.value.forEach((image) => URL.revokeObjectURL(image.previewUrl))
 })
 
-async function toBottom() {
+function trackPinned() {
+  const element = listEl.value
+  if (!element) return
+  pinned = element.scrollHeight - element.scrollTop - element.clientHeight <= NEAR_BOTTOM_PX
+}
+
+async function toBottom(force = false) {
   await nextTick()
-  if (listEl.value) listEl.value.scrollTop = listEl.value.scrollHeight
+  const element = listEl.value
+  if (!element || !(force || pinned)) return
+  element.scrollTop = element.scrollHeight
+  pinned = true
 }
 
 watch(
-  () => [messages.value.length, messages.value.at(-1)?.status, messages.value.at(-1)?.text],
-  toBottom,
+  () => [messages.value.length, messages.value.at(-1)?.status, messages.value.at(-1)?.stage, messages.value.at(-1)?.text, connecting.value],
+  () => void toBottom(),
 )
 
 watch(
@@ -96,7 +133,7 @@ watch(
     if (!isOpen) return
     await nextTick()
     inputEl.value?.focus()
-    await toBottom()
+    await toBottom(true)
   },
 )
 
@@ -174,36 +211,44 @@ async function send(text: string = draft.value) {
   const attachmentIds = text === draft.value ? readyIds(pending.value) : []
   if (!canSend(text, locked.value || uploading.value, attachmentIds.length)) return
   sending.value = true
-  const result = await chatMessageService.create({
-    chatId: props.chatId,
-    text: text.trim(),
-    role: 'USER',
-    status: 'COMPLETED',
-    userStepId: props.userStepId,
-    userId: user.value?.id ?? '',
-    attachmentIds,
-  })
-  sending.value = false
-  if (result.success) {
-    draft.value = ''
-    pending.value.forEach((image) => URL.revokeObjectURL(image.previewUrl))
-    pending.value = []
-  } else toast.add({ title: 'Pesan belum terkirim', description: 'Coba kirim lagi sebentar lagi.', color: 'error' })
-  await refreshChatMessages()
+  pinned = true
+  try {
+    const result = await chatMessageService.create({
+      chatId: props.chatId,
+      text: text.trim(),
+      role: 'USER',
+      status: 'COMPLETED',
+      userStepId: props.userStepId,
+      userId: user.value?.id ?? '',
+      attachmentIds,
+    })
+    if (result.success) {
+      draft.value = ''
+      pending.value.forEach((image) => URL.revokeObjectURL(image.previewUrl))
+      pending.value = []
+    } else toast.add({ title: 'Pesan belum terkirim', description: 'Coba kirim lagi sebentar lagi.', color: 'error' })
+    await refreshChatMessages()
+  } finally {
+    sending.value = false
+  }
 }
 
 async function runAction(action: RunnableAction) {
   if (locked.value) return
   sending.value = true
-  const result = await chatMessageService.runAction({
-    chatId: props.chatId,
-    userStepId: props.userStepId,
-    userId: user.value?.id ?? '',
-    action,
-  })
-  sending.value = false
-  if (!result.success) toast.add({ title: `${actionLabel(action)} belum bisa dijalankan`, description: 'Coba lagi sebentar lagi.', color: 'error' })
-  await refreshChatMessages()
+  pinned = true
+  try {
+    const result = await chatMessageService.runAction({
+      chatId: props.chatId,
+      userStepId: props.userStepId,
+      userId: user.value?.id ?? '',
+      action,
+    })
+    if (!result.success) toast.add({ title: `${actionLabel(action)} belum bisa dijalankan`, description: 'Coba lagi sebentar lagi.', color: 'error' })
+    await refreshChatMessages()
+  } finally {
+    sending.value = false
+  }
 }
 
 let autoStarted = false
@@ -345,7 +390,7 @@ function onPanelKeydown(event: KeyboardEvent) {
       </div>
     </header>
 
-    <ul ref="listEl" class="rc-chat__list" role="log" aria-live="polite" aria-label="Percakapan dengan CORE">
+    <ul ref="listEl" class="rc-chat__list" role="log" aria-live="polite" aria-label="Percakapan dengan CORE" @scroll.passive="trackPinned">
       <li v-if="messages.length === 0" class="rc-chat__msg rc-chat__msg--bot">
         <p class="rc-chat__who"><CoreAvatar size="sm" /> CORE</p>
         <p class="rc-chat__text">{{ greeting(user?.name?.trim().split(/\s+/)[0]) }}</p>
@@ -357,10 +402,11 @@ function onPanelKeydown(event: KeyboardEvent) {
       </li>
 
       <ChatMessageItem
-        v-for="message in messages"
+        v-for="(message, position) in messages"
         :key="message.id"
         :message="message"
         :learner-name="learnerName"
+        :answering="messages[position - 1]?.role === 'USER'"
         :disabled="locked"
         @save="openNoteFromMessage(message)"
         @act="runAction($event as RunnableAction)"
@@ -368,6 +414,11 @@ function onPanelKeydown(event: KeyboardEvent) {
         @material="openMaterial"
         @retry="retry(message)"
       />
+
+      <li v-if="connecting" class="rc-chat__msg rc-chat__msg--bot" data-status="CONNECTING">
+        <p class="rc-chat__who"><CoreAvatar size="sm" /> CORE</p>
+        <ChatThinking :label="CONNECTING_LABEL" />
+      </li>
     </ul>
 
     <div class="rc-chat__chips" role="group" aria-label="Minta CORE membantu">
@@ -651,47 +702,45 @@ function onPanelKeydown(event: KeyboardEvent) {
   font-size: 1rem;
   line-height: 1.6;
 }
-.rc-chat__prose > :last-child {
+.rc-chat__prose .rc-prose > :last-child {
   margin-bottom: 0;
 }
-.rc-chat__typing {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  margin: 0;
+.rc-chat__nosource {
+  margin: 0.625rem 0 0;
   color: var(--rc-muted);
+  font-size: 0.8rem;
 }
-.rc-chat__dots {
-  display: inline-flex;
-  gap: 0.25rem;
-}
-.rc-chat__dots i {
-  width: 0.4rem;
-  height: 0.4rem;
-  border-radius: 999px;
+.rc-chat__prose--streaming .rc-prose > :last-child:not(ul):not(ol)::after,
+.rc-chat__prose--streaming .rc-prose > :is(ul, ol):last-child > li:last-child::after {
+  content: '';
+  display: inline-block;
+  width: 0.45rem;
+  height: 1em;
+  margin-left: 0.2rem;
+  border-radius: 2px;
   background-color: var(--rc-secondary);
-  animation: rc-chat-dot 1200ms ease-in-out infinite;
+  vertical-align: text-bottom;
 }
-.rc-chat__dots i:nth-child(2) {
-  animation-delay: 150ms;
-}
-.rc-chat__dots i:nth-child(3) {
-  animation-delay: 300ms;
-}
-@keyframes rc-chat-dot {
-  0%,
-  80%,
-  100% {
-    opacity: 0.3;
-  }
-  40% {
-    opacity: 1;
+@media (prefers-reduced-motion: no-preference) {
+  .rc-chat__prose--streaming .rc-prose > :last-child:not(ul):not(ol)::after,
+  .rc-chat__prose--streaming .rc-prose > :is(ul, ol):last-child > li:last-child::after {
+    animation: rc-chat-caret 1000ms steps(1) infinite;
   }
 }
-@media (prefers-reduced-motion: reduce) {
-  .rc-chat__dots i {
-    animation: none;
-    opacity: 0.7;
+@keyframes rc-chat-caret {
+  50% {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .rc-chat__reveal {
+    animation: rc-chat-reveal 200ms ease backwards;
+  }
+}
+@keyframes rc-chat-reveal {
+  from {
+    opacity: 0;
+    transform: translateY(0.25rem);
   }
 }
 .rc-chat__actions,

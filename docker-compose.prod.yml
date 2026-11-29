@@ -19,12 +19,13 @@ x-ai-runtime-environment: &ai_runtime_environment
   NEST_API: ${NEST_API:-http://api:3002/api/v1}
   INTERNAL_AI_API_SECRET: ${INTERNAL_AI_API_SECRET}
   REDIS_URL: ${REDIS_URL:-redis://redis:6379/0}
-  CELERY_BROKER_URL: ${CELERY_BROKER_URL:-redis://redis:6379/0}
-  CELERY_RESULT_BACKEND: ${CELERY_RESULT_BACKEND:-redis://redis:6379/0}
-  QDRANT_URL: ${QDRANT_URL:-http://qdrant:6333}
-  QDRANT_API_KEY: ${QDRANT_API_KEY}
-  QDRANT_COLLECTION: ${QDRANT_COLLECTION:-reducera-embedding}
-  QDRANT_MEMORY_COLLECTION: ${QDRANT_MEMORY_COLLECTION:-reducera-memory}
+  TASK_BACKEND: ${TASK_BACKEND:-inline}
+  AI_API_PUBLIC_URL: ${AI_API_PUBLIC_URL:-}
+  QSTASH_TOKEN: ${QSTASH_TOKEN:-}
+  QSTASH_URL: ${QSTASH_URL:-}
+  QSTASH_CURRENT_SIGNING_KEY: ${QSTASH_CURRENT_SIGNING_KEY:-}
+  QSTASH_NEXT_SIGNING_KEY: ${QSTASH_NEXT_SIGNING_KEY:-}
+  QSTASH_CHAT_PARALLELISM: ${QSTASH_CHAT_PARALLELISM:-10}
   OPENAI_API_KEY: ${OPENAI_API_KEY}
   OPENAI_BASE_URL: ${OPENAI_BASE_URL:-https://api.openai.com/v1}
   OPENAI_MODEL_FLASH: ${OPENAI_MODEL_FLASH:-gpt-4.1-mini}
@@ -42,24 +43,19 @@ x-ai-runtime-environment: &ai_runtime_environment
   MISTRAL_THINKING_MAX_TOKENS: ${MISTRAL_THINKING_MAX_TOKENS:-}
   MISTRAL_FLASH_TEMPERATURE: ${MISTRAL_FLASH_TEMPERATURE:-}
   MISTRAL_THINKING_TEMPERATURE: ${MISTRAL_THINKING_TEMPERATURE:-}
-  EMBEDDING_PROVIDER: ${EMBEDDING_PROVIDER:-huggingface}
+  EMBEDDING_PROVIDER: ${EMBEDDING_PROVIDER:-mistral}
   MISTRAL_EMBEDDING_MODEL: ${MISTRAL_EMBEDDING_MODEL:-}
   HF_TOKEN: ${HF_TOKEN}
   HF_EMBEDDING_MODEL: ${HF_EMBEDDING_MODEL:-BAAI/bge-m3}
   HF_EMBEDDING_URL: ${HF_EMBEDDING_URL:-}
   EMBEDDING_DIM: ${EMBEDDING_DIM:-1024}
-  LOCAL_EMBEDDING_MODEL: ${LOCAL_EMBEDDING_MODEL:-/models/bge-m3}
-  LOCAL_EMBEDDING_THREADS: ${LOCAL_EMBEDDING_THREADS:-4}
-  LOCAL_EMBEDDING_MAX_LENGTH: ${LOCAL_EMBEDDING_MAX_LENGTH:-512}
-  LOCAL_EMBEDDING_PRELOAD: ${LOCAL_EMBEDDING_PRELOAD:-false}
-  LOCAL_EMBEDDING_ALLOW_DOWNLOAD: ${LOCAL_EMBEDDING_ALLOW_DOWNLOAD:-false}
   TAVILY_API_KEY: ${TAVILY_API_KEY}
   WEB_URL: ${FRONTEND_URL}
   ADMIN_URL: ${ADMIN_URL}
 
 services:
   postgres:
-    image: postgres:15-alpine
+    image: pgvector/pgvector:0.8.0-pg15
     container_name: reducera_postgres
     <<: *default_restart
     environment:
@@ -157,31 +153,6 @@ services:
           memory: 768M
           cpus: "0.5"
 
-  qdrant:
-    image: qdrant/qdrant:v1.12.4
-    container_name: reducera_qdrant
-    <<: *default_restart
-    volumes:
-      - qdrant_data:/qdrant/storage
-      - ./infra/qdrant/config.yaml:/qdrant/config/config.yaml:ro
-    expose:
-      - "6333"
-      - "6334"
-    healthcheck:
-      test: ["CMD", "curl", "-fsS", "http://localhost:6333/healthz"]
-      interval: 30s
-      timeout: 10s
-      retries: 3
-      start_period: 30s
-    logging: *default_logging
-    networks:
-      - reducera_backend
-    deploy:
-      resources:
-        limits:
-          memory: 2G
-          cpus: "1.5"
-
   api:
     image: reducera/api:${IMAGE_TAG:-latest}
     build:
@@ -205,6 +176,12 @@ services:
       JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET}
       INTERNAL_AI_API_SECRET: ${INTERNAL_AI_API_SECRET}
       INTERNAL_API_SECRET: ${INTERNAL_API_SECRET}
+      JOBS_BACKEND: ${JOBS_BACKEND:-inline}
+      API_PUBLIC_URL: ${API_PUBLIC_URL:-}
+      QSTASH_TOKEN: ${QSTASH_TOKEN:-}
+      QSTASH_URL: ${QSTASH_URL:-}
+      QSTASH_CURRENT_SIGNING_KEY: ${QSTASH_CURRENT_SIGNING_KEY:-}
+      QSTASH_NEXT_SIGNING_KEY: ${QSTASH_NEXT_SIGNING_KEY:-}
       JWT_REFRESH_SECRET: ${JWT_REFRESH_SECRET}
       JWT_ACCESS_EXPIRES_IN: ${JWT_ACCESS_EXPIRES_IN}
       JWT_REFRESH_EXPIRES_IN: ${JWT_REFRESH_EXPIRES_IN}
@@ -280,8 +257,6 @@ services:
     depends_on:
       redis:
         condition: service_healthy
-      qdrant:
-        condition: service_healthy
       api:
         condition: service_started
     healthcheck:
@@ -291,8 +266,6 @@ services:
       retries: 3
       start_period: 90s
     logging: *default_logging
-    volumes:
-      - ${EMBEDDING_MODELS_DIR:-./models}:/models:ro
     networks:
       - reducera_backend
       - reducera_frontend
@@ -301,68 +274,6 @@ services:
         limits:
           memory: 3G
           cpus: "2.0"
-
-  celery-worker:
-    image: reducera/ai-api:${IMAGE_TAG:-latest}
-    container_name: reducera_celery_worker
-    <<: *default_restart
-    environment:
-      <<: *ai_runtime_environment
-      CELERY_WORKER_CONCURRENCY: ${CELERY_WORKER_CONCURRENCY:-2}
-      CELERY_WORKER_PREFETCH_MULTIPLIER: ${CELERY_WORKER_PREFETCH_MULTIPLIER:-1}
-    depends_on:
-      redis:
-        condition: service_healthy
-      qdrant:
-        condition: service_healthy
-    command: ["celery", "-A", "config.celery:celery_app", "worker", "--loglevel=info", "--concurrency=2", "--queues=celery", "--hostname=default@%h"]
-    healthcheck:
-      test: ["CMD-SHELL", "celery -A config.celery:celery_app inspect ping -t 10 -d default@$$(hostname) 2>&1 | grep -q pong"]
-      interval: 30s
-      timeout: 15s
-      retries: 5
-      start_period: 60s
-    logging: *default_logging
-    volumes:
-      - ${EMBEDDING_MODELS_DIR:-./models}:/models:ro
-    networks:
-      - reducera_backend
-    deploy:
-      resources:
-        limits:
-          memory: 4G
-          cpus: "3.0"
-
-  celery-chat-worker:
-    image: reducera/ai-api:${IMAGE_TAG:-latest}
-    container_name: reducera_celery_chat_worker
-    <<: *default_restart
-    environment:
-      <<: *ai_runtime_environment
-      CELERY_WORKER_CONCURRENCY: ${CELERY_CHAT_WORKER_CONCURRENCY:-2}
-      CELERY_WORKER_PREFETCH_MULTIPLIER: 1
-    depends_on:
-      redis:
-        condition: service_healthy
-      qdrant:
-        condition: service_healthy
-    command: ["celery", "-A", "config.celery:celery_app", "worker", "--loglevel=info", "--concurrency=2", "--queues=chat", "--hostname=chat@%h"]
-    healthcheck:
-      test: ["CMD-SHELL", "celery -A config.celery:celery_app inspect ping -t 10 -d chat@$$(hostname) 2>&1 | grep -q pong"]
-      interval: 30s
-      timeout: 15s
-      retries: 5
-      start_period: 60s
-    logging: *default_logging
-    volumes:
-      - ${EMBEDDING_MODELS_DIR:-./models}:/models:ro
-    networks:
-      - reducera_backend
-    deploy:
-      resources:
-        limits:
-          memory: 2G
-          cpus: "1.5"
 
   web:
     image: reducera/web:${IMAGE_TAG:-latest}
@@ -444,7 +355,5 @@ volumes:
     name: reducera_postgres_data
   redis_data:
     name: reducera_redis_data
-  qdrant_data:
-    name: reducera_qdrant_data
   nginx_logs:
     name: reducera_nginx_logs

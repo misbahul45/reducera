@@ -1,13 +1,22 @@
 import { Injectable } from '@nestjs/common';
-import { Subject } from 'rxjs';
 import { OnEvent } from '@nestjs/event-emitter';
+import { SseBusService, SseChannel } from '../sse-bus.service';
+
+export interface StreakEvent {
+  userId: string;
+  newDate: Date;
+}
 
 @Injectable()
 export class StreakSseService {
-  private event$ = new Subject<{ userId: string; newDate: Date }>();
+  private readonly channel: SseChannel<StreakEvent>;
+
+  constructor(bus: SseBusService) {
+    this.channel = new SseChannel<StreakEvent>(bus, 'streak');
+  }
 
   emitUpdate(userId: string) {
-    this.event$.next({ userId, newDate: new Date() });
+    this.channel.emit({ userId });
   }
 
   @OnEvent('streak.created')
@@ -21,6 +30,6 @@ export class StreakSseService {
   }
 
   get events() {
-    return this.event$.asObservable();
+    return this.channel.events;
   }
 }

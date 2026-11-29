@@ -23,6 +23,7 @@ import { LearnerModelModule } from './learner-model/learner-model.module';
 import { ReviewReminderModule } from './learner-model/review/review-reminder.module';
 import { OptimizationModule } from './optimization/optimization.module';
 import { InternalModule } from './internal/internal.module';
+import { JobsModule } from './jobs/jobs.module';
 import { TenantsModule } from './tenants/tenants.module';
 import { EntitlementsModule } from './entitlements/entitlements.module';
 import { PaymentsModule } from './payments/payments.module';
@@ -64,6 +65,7 @@ import { NotesModule } from './notes/notes.module';
     ReviewReminderModule,
     OptimizationModule,
     InternalModule,
+    JobsModule,
     TenantsModule,
     EntitlementsModule,
     EventsModule,

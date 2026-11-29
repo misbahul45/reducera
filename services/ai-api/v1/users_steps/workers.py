@@ -2,10 +2,8 @@ from __future__ import annotations
 
 import logging
 
-from celery.exceptions import Reject
-
 from config.agent_session import AgentSession, session_payload_is_safe
-from config.celery import celery_app
+from config.task_queue import TaskContext, TaskRejected, task
 from config.generation_lock import release as release_lock
 from v1.decision_traces.dto import DecisionTraceCreate
 from v1.decision_traces.service import sha256_hex, write_decision_trace
@@ -32,24 +30,18 @@ def _session_from_payload(payload: dict) -> AgentSession:
 
 def _reject_if_unsafe(payload: dict) -> None:
     if not session_payload_is_safe(payload):
-        logger.error("[CELERY] refusing to dispatch task with bearer-shaped fields")
-        raise Reject("bearer-shaped fields in celery payload", requeue=False)
+        logger.error("[TASK] refusing to dispatch task with bearer-shaped fields")
+        raise TaskRejected("bearer-shaped fields in task payload")
 
 
-@celery_app.task(
-    name="v1.user_steps.generate_personality_quiz",
-    bind=True,
-    autoretry_for=(Exception,),
-    retry_backoff=True,
-    max_retries=3,
-)
-def generate_personality_quiz(self, initial_state: dict):
+@task(name="v1.user_steps.generate_personality_quiz", retries=3, context=True)
+def generate_personality_quiz(context: TaskContext, initial_state: dict):
     _reject_if_unsafe(initial_state)
     session = _session_from_payload(initial_state)
     try:
         result = graph.invoke(GenerateQuestionPipeline.model_validate(initial_state).model_dump())
     except Exception:
-        if self.request.retries >= self.max_retries:
+        if context.last_attempt:
             release_lock("quiz", session.acting_user_id, initial_state["lessonId"])
         raise
 

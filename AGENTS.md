@@ -16,25 +16,22 @@ metadata:
 - Never create `.env` files inside service subdirectories.
 - Commit only `.env.example`. The real `.env` is gitignored.
 - Reference variables in compose via `${VAR}` with sensible defaults.
-- No compose service uses `env_file`. Each service lists the variables it needs under `environment:`; `ai-api`, `celery-worker` and `celery-chat-worker` share `x-ai-runtime-environment`. A new variable goes into `.env.example` and into the list of the service that reads it. `scripts/check-compose-env.py` enforces this (ADR-011).
+- No compose service uses `env_file`. Each service lists the variables it needs under `environment:`; `ai-api` uses `x-ai-runtime-environment`. A new variable goes into `.env.example` and into the list of the service that reads it. `scripts/check-compose-env.py` enforces this (ADR-011).
 - Never hardcode secrets in `docker-compose.yml`, `Dockerfile`, or source code.
 - Rotate `COOKIE_SECRET`, `JWT_ACCESS_SECRET`, `JWT_REFRESH_SECRET` for every environment.
 - Generate secrets with `openssl rand -base64 48` or `python3 -c "import secrets; print(secrets.token_urlsafe(48))"`.
-- Service-to-service URLs use Docker service names (`postgres`, `redis`, `api`, `ai-api`, `qdrant`, `celery-worker`).
+- Service-to-service URLs use Docker service names (`postgres`, `redis`, `api`, `ai-api`).
 - Browser-facing URLs (`NUXT_PUBLIC_*`, `PUBLIC_*`) use public host (`http://localhost` or `https://reducera.example.com`).
 
 ## Service Naming Convention
 
 | Service | Compose Name | Container Name | Internal Port | Host Port (dev) | Image (prod) |
 |---|---|---|---|---|---|
-| PostgreSQL | `postgres` | `reducera_postgres` | 5432 | 5433 | `postgres:15-alpine` |
+| PostgreSQL with pgvector | `postgres` | `reducera_postgres` | 5432 | 5433 | `pgvector/pgvector:0.8.0-pg15` |
 | PostgreSQL for learner SQL | `sandbox-db` | `reducera_sandbox_db` | 5432 | — | `postgres:15-alpine` |
 | Redis | `redis` | `reducera_redis` | 6379 | 6380 | `redis:7-alpine` |
-| Qdrant | `qdrant` | `reducera_qdrant` | 6333 | 6333 | `qdrant/qdrant:v1.12.4` |
 | NestJS API | `api` | `reducera_api` | 3002 | 3002 | `reducera/api:<tag>` |
 | FastAPI AI | `ai-api` | `reducera_ai_api` | 3003 | 3003 | `reducera/ai-api:<tag>` |
-| Celery Worker | `celery-worker` | `reducera_celery_worker` | — | — | `reducera/ai-api:<tag>` |
-| Celery Chat Worker | `celery-chat-worker` | `reducera_celery_chat_worker` | — | — | `reducera/ai-api:<tag>` |
 | Nuxt Web | `web` | `reducera_web` | 3000 | 3000 | `reducera/web:<tag>` |
 | Nginx | `nginx` | `reducera_nginx` | 80, 443 | 80, 443 | `nginx:1.27-alpine` |
 | API tools (profile `tools`) | `api-tools` | one-shot | — | — | built from the `tools` stage of `services/api/Dockerfile` |
@@ -101,7 +98,7 @@ Run the tools through the `tools` profile of `docker-compose.yml` (set `POSTGRES
 - Never edit files inside a running container; the tools containers only run commands on files that are edited on the host and mounted.
 - A temporary script (a fixture, a one-off seed) is written under `services/api/prisma/tmp-*.ts`, run with `api-tools` and deleted afterwards.
 - Verification in a real browser (Playwright MCP) runs against the Docker stack, never against a dev server started on the host.
-- Do not run `docker compose down -v`, and do not delete the named volumes of `postgres`, `redis` or `qdrant`.
+- Do not run `docker compose down -v`, and do not delete the named volumes of `postgres` or `redis`.
 
 ## Code Rules
 
@@ -255,9 +252,10 @@ Seven decision decorators: `@Public()`, `@Roles(...)`, `@RequireOwnership(...)`,
 - Browser → Nginx (port 80/443).
 - Nginx routes `/` → web:3000, `/api/` → api:3002, `/ai/` → ai-api:3003.
 - All inter-service traffic uses Docker internal DNS (service names).
-- Redis serves three roles: app cache, BullMQ broker, Celery broker.
-- Qdrant stores embeddings for RAG pipeline.
-- Celery worker is a separate service. Never spawn it as a subprocess inside ai-api container.
+- Redis serves two roles: app cache and the pub/sub bus that carries SSE events between instances (`services/api/src/v1/sse/sse-bus.service.ts`). It is not a job broker.
+- Embeddings live in the `VectorChunk` table of the `api` database (pgvector, HNSW cosine). `ai-api` reaches them only through the signed `/internal/vectors/*` routes of `api`.
+- Background work runs as signed HTTP callbacks from Upstash QStash: `api` jobs at `/api/v1/internal/jobs/:name` (`services/api/src/v1/jobs/`) and `ai-api` tasks at `/ai/v1/tasks/:name` (`services/ai-api/config/task_queue.py`). `JOBS_BACKEND` and `TASK_BACKEND` are `inline` in the compose stack, which runs the same handlers in-process, and `qstash` on Vercel. There is no worker service.
+- The compose stack and the Vercel deployment run the same code. On Vercel `api`, `ai-api` and `web` are three projects, the web project rewrites `/api/*` and `/ai/*` to the other two so the browser keeps a single origin, and the data lives in Neon (Postgres with pgvector) and Upstash (Redis, QStash). [ADR-031](docs/decisions/ADR-031-vercel-neon-upstash-deployment.md) records the choices.
 - nginx answers 404 for `/api/v1/internal/*`, blanks `x-service-id`, `x-service-timestamp`, `x-service-signature` and `x-acting-user-id` on `/api/` and `/ai/`, and re-resolves upstream addresses (`resolver`, `zone`, `resolve`), so a recreated container is found without a reload.
 
 ## Service Ownership & Cross-Service Boundaries
@@ -268,9 +266,8 @@ The ReduCera platform follows a strict service-ownership model. Each service has
 
 | Service | Sole owner of | May call | Must NOT |
 |---|---|---|---|
-| `api` (NestJS :3002) | PostgreSQL via Prisma; Redis (BullMQ queues); SSE bus; auth + authorization | PostgreSQL; Redis; `ai-api` over HTTP | LLM provider APIs directly; Qdrant client directly; any database other than its own Prisma connection |
-| `ai-api` (FastAPI :3003) | Qdrant collections (`reducera-embedding`, `reducera-memory`); LLM provider clients; Tavily client | Qdrant; LLM providers; Tavily; `api` over HTTP | Direct PostgreSQL/Prisma access; `DATABASE_URL` env var; any DB connection string |
-| `celery-worker`, `celery-chat-worker` | inherit `ai-api` rules | same as `ai-api` | Direct PostgreSQL/Prisma access |
+| `api` (NestJS :3002) | PostgreSQL via Prisma, including the pgvector `VectorChunk` table; Redis (cache and SSE bus); QStash jobs of `api`; auth + authorization | PostgreSQL; Redis; QStash; `ai-api` over HTTP | LLM provider APIs directly; embedding calls; any database other than its own Prisma connection |
+| `ai-api` (FastAPI :3003) | LLM provider clients; embedding calls; Tavily client; QStash tasks of `ai-api` | LLM providers; Tavily; QStash; Redis for the replay cache; `api` over HTTP (including `/internal/vectors/*`) | Direct PostgreSQL/Prisma access; `DATABASE_URL` env var; any DB connection string; a vector store of its own |
 | `web` (Nuxt :3000) | – | `api` and `ai-api` via Nginx | Anything else |
 | `nginx` | – | All upstream services | – |
 
@@ -298,7 +295,7 @@ The ReduCera platform follows a strict service-ownership model. Each service has
 If you find code that violates these rules, refactor in this order:
 
 1. **Do not** delete the offending call site before adding the corresponding remote endpoint on the owner service.
-2. Add the endpoint on the owner service (`ai-api` for LLM/embedding/Qdrant, `api` for DB).
+2. Add the endpoint on the owner service (`ai-api` for LLM and embedding calls, `api` for the database and the vectors stored in it).
 3. Replace the offending call with an HTTP call to the new endpoint. Keep the synchronous-call shape: caller passes input, gets output back.
 4. Verify the new path with a smoke test against the deployed stack.
 5. Update tests and documentation.
@@ -316,15 +313,15 @@ If you find code that violates these rules, refactor in this order:
 - LLM calls use one OpenAI-compatible endpoint (the project uses the Flaz gateway, `https://ai.flaz.id/v1`, with a single key) through `langchain-openai`: `OPENAI_API_KEY`, `OPENAI_BASE_URL`.
 - The LLM has two modes. **Flash** (`OPENAI_MODEL_FLASH`, `OPENAI_MAX_TOKENS`, optional `OPENAI_FLASH_TEMPERATURE`) is the fast default, `pipeline.llm`: tutor streaming, summaries, chat replies, quiz generation. **Thinking** (`OPENAI_MODEL_THINKING`, `OPENAI_THINKING_MAX_TOKENS`) is a reasoning model, `pipeline.llm_thinking`: lesson content generation and learning-path planning; it never sends a temperature. `EmbeddingPipeline.llm_prompt` picks the mode from `enable_thinking`. Reasoning tokens count against the token budget, so the thinking budget is larger.
 - Model choice is measured, not guessed: see the benchmark in `docs/plans/reducera-v1-execution-plan.md` (section 3.4) and the scripts in `infra/scripts/llm-bench/`. Re-run them before changing a model.
-- Embeddings come from one of two providers, chosen by `EMBEDDING_PROVIDER` ([ADR-030](docs/decisions/ADR-030-local-embedding-provider.md)). `huggingface` (the code default) calls Hugging Face Inference: `HF_TOKEN`, `HF_EMBEDDING_MODEL`, `HF_EMBEDDING_URL` (with a `{model}` placeholder). `local` runs the same model (`LOCAL_EMBEDDING_MODEL`, default `/models/bge-m3`) on CPU inside `ai-api` and both workers from the read-only `./models` mount (`EMBEDDING_MODELS_DIR`); weights are never baked into an image and never downloaded at runtime unless `LOCAL_EMBEDDING_ALLOW_DOWNLOAD=true`. `EMBEDDING_DIM` applies to both. `LOCAL_EMBEDDING_PRELOAD=true` loads the model in the worker's main process before it forks.
-- Only `ai-api` and `celery-worker` receive these variables. Gemini is not used anywhere.
-- Changing `HF_EMBEDDING_MODEL`, `LOCAL_EMBEDDING_MODEL` to a different model, or `EMBEDDING_DIM` invalidates stored vectors. Point `QDRANT_COLLECTION` and `QDRANT_MEMORY_COLLECTION` at new names and re-embed; `ai-api` refuses to start when an existing collection has a different vector size.
+- Embeddings come from one of two providers, chosen by `EMBEDDING_PROVIDER` ([ADR-031](docs/decisions/ADR-031-vercel-neon-upstash-deployment.md) replaced the local CPU provider of ADR-030). `mistral` (the code default) calls the Mistral embeddings endpoint: `MISTRAL_BASE_URL`, `MISTRAL_EMBEDDING_MODEL` (default `mistral-embed`, 1024 dimensions) and `MISTRAL_API_KEY`; when that key is empty the code falls back to `OPENAI_API_KEY` only if `OPENAI_BASE_URL` points to `api.mistral.ai`. `huggingface` calls Hugging Face Inference: `HF_TOKEN`, `HF_EMBEDDING_MODEL`, `HF_EMBEDDING_URL` (with a `{model}` placeholder). `EMBEDDING_DIM` applies to both and must equal the `vector(1024)` column of `VectorChunk`.
+- Only `ai-api` receives these variables. Gemini is not used anywhere.
+- Changing the embedding model or `EMBEDDING_DIM` invalidates stored vectors. A different dimension needs a migration of the `VectorChunk.embedding` column; a different model of the same dimension needs every document to be embedded again, which `ai-api` does through `/internal/vectors/upsert`.
 - A developer's personal `HF_TOKEN` lives only in the git-ignored root `.env` and is removed when the work ends.
 
 ### Retrieval
 
 - Every chunk written to the vector store carries the governance metadata of `config/retrieval_governance.py` (contract v1: status, domain, access scope, owner, tenant, concept ids, chunk id). `EmbeddingPipeline.upsert_document` refuses a write without a `Governance`, and a caller cannot override a governance key through the free metadata.
-- Every retrieval passes a `RetrievalScope` (actor, domain, optional concept ids and tenant ids); there is no unfiltered mode. The filter is built only in `build_qdrant_filter`: published, the domain, and platform content or the actor's own or the caller's tenants. Do not build a Qdrant filter anywhere else and do not filter after retrieval.
+- Every retrieval passes a `RetrievalScope` (actor, domain, optional concept ids and tenant ids); there is no unfiltered mode. The filter is built only in `build_vector_filter` (`config/retrieval_governance.py`): published, the domain, and platform content or the actor's own or the caller's tenants. `api` turns that filter into parameterised SQL in `services/api/src/v1/vectors/vector-filter.ts`, which accepts only whitelisted columns. Do not build a vector filter anywhere else and do not filter after retrieval.
 - Concept ids are api `Concept` ids (ADR-009). Content that only one learner may see (`learner-summary`) is `OWNER` scope with that learner as owner. A chunk is cited only with the locators it carries.
 - A retrieval failure is a `RetrievalError` and callers answer without materials; a write failure is not hidden.
 
@@ -337,7 +334,7 @@ grep -rn "prisma\."            services/ai-api/   # direct DB access from ai-api
 grep -rn "DATABASE_URL"        services/ai-api/   # DB env var leaking into ai-api
 grep -rn "import.*prisma"      services/ai-api/   # shared ORM import
 grep -rn "openai|anthropic|google" services/api/   # direct LLM provider call from api
-grep -rn "qdrant_client|QdrantClient" services/api/ # direct Qdrant access from api
+grep -rnE "psycopg|asyncpg|sqlalchemy|pgvector" services/ai-api/ --include=*.py --exclude-dir=.venv # a database or vector driver in ai-api
 grep -rn "ChatOpenAI|ChatGoogleGenerativeAI|ChatAnthropic" services/api/
 grep -rniE "GEMINI_API_KEY|generativelanguage|google.generativeai|langchain_google|GeminiEmbedding|ChatGoogleGenerativeAI" --exclude-dir=node_modules --exclude-dir=.venv --exclude-dir=__tests__ --exclude=*lock* services/ apps/ .env.example docker-compose.yml docker-compose.prod.yml
 ```
@@ -361,8 +358,8 @@ Any non-empty result is a violation and must be resolved before merge.
 - Never run a project command on the host (see "Docker-Only Workflow"). Use the `tools` profile of `docker-compose.yml`.
 - Never use `latest` tag for production images.
 - Never bypass healthcheck with `condition: service_started` for critical dependencies.
-- Never commit `.env`, `infra/nginx/certs/`, or `infra/qdrant/storage/`.
-- Never expose Postgres, Redis, or Qdrant ports to the host in production.
+- Never commit `.env` or `infra/nginx/certs/`.
+- Never expose Postgres or Redis ports to the host in production.
 - Never run containers as root in production.
 
 ## Required Verification Before Claiming Complete

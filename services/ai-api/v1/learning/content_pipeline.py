@@ -14,6 +14,7 @@ from v1.domain.governance import retrieval_scope
 from v1.learning.hybrid import rank_hybrid
 from v1.learning.material_rewrite import exercise_count, plan_words
 from v1.learning.sources import KIND_MATERIAL, KIND_TOPIC, apply_citations, render_sources
+from v1.learning.stages import STAGE_COMPOSING, STAGE_PREPARING, STAGE_RETRIEVING, processing
 from v1.learning.topic_sources import fetch_topic_sources
 from v1.learning.turn_record import micro_plan_of
 from v1.tutor.learner_block import read_learner_snapshot, render_snapshot_block
@@ -43,6 +44,10 @@ from langgraph.graph import END, START, StateGraph
 
 
 logger = logging.getLogger(__name__)
+
+STATUS_PREPARING = "Menyiapkan konteks pelajaranmu…"
+STATUS_SEARCH = "Mencari referensi di materi topik…"
+STATUS_COMPOSE_MATERIAL = "Menyusun materi dari sumber topik…"
 pipeline = get_embedding_pipeline()
 _DOMAIN_GRAPH = load_default_taxonomy()
 _DOMAIN_CONTEXT_BLOCK = render_domain_context(_DOMAIN_GRAPH)
@@ -94,14 +99,7 @@ def parallel_fetch(state: GenerateContentMaterialPipeline) -> GenerateContentMat
     except CrossServiceError as exc:
         raise exc
 
-    update_message_chat(
-        state.message_id,
-        session,
-        {
-            "text": f"Fetching data for Lesson: {state.lesson.title}, Step: {state.step.title}, Topic: {state.topic.title}",
-            "status": "PROCESSING",
-        },
-    )
+    update_message_chat(state.message_id, session, processing(STATUS_PREPARING, STAGE_PREPARING))
 
     if state.learning_style_id:
         try:
@@ -244,14 +242,7 @@ def retrieve_material_results(
     session = _session(state)
     try:
         results = pipeline.retrieve(query=query, scope=retrieval_scope(state.acting_user_id, snapshot), top_k=10)
-        update_message_chat(
-            state.message_id,
-            session,
-            {
-                "text": "Mencari referensi di materi topik…",
-                "status": "PROCESSING",
-            },
-        )
+        update_message_chat(state.message_id, session, processing(STATUS_SEARCH, STAGE_RETRIEVING))
         return list(results or [])
     except RetrievalError as exc:
         logger.warning("[RAG] retrieval failed: %s", exc.message)
@@ -288,14 +279,7 @@ def generate_material(
     rag_citations = citations_of(rag_results)
     topic = fetch_topic_sources(session, lesson_id=state.lesson_id)
 
-    update_message_chat(
-        state.message_id,
-        session,
-        {
-            "text": "Menyusun materi dari sumber topik…",
-            "status": "PROCESSING",
-        },
-    )
+    update_message_chat(state.message_id, session, processing(STATUS_COMPOSE_MATERIAL, STAGE_COMPOSING))
 
     topic_title = state.topic.title if state.topic else "Topik"
     lesson_title = state.lesson.title if state.lesson else "Pelajaran"

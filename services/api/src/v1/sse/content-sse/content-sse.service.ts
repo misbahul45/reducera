@@ -1,16 +1,24 @@
 import { Injectable } from '@nestjs/common';
-import { Subject } from 'rxjs';
+import { SseBusService, SseChannel } from '../sse-bus.service';
+
+export interface ContentEvent {
+  newDate: Date;
+  chatId: string;
+}
 
 @Injectable()
 export class ContentSseService {
-  private event$ = new Subject<{ newDate: Date; chatId:string; }>();
+  private readonly channel: SseChannel<ContentEvent>;
 
-  emitUpdate(chatId:string) {
-    console.log('emitted content update for chatId:', chatId);
-    this.event$.next({ newDate: new Date(), chatId });
+  constructor(bus: SseBusService) {
+    this.channel = new SseChannel<ContentEvent>(bus, 'content');
+  }
+
+  emitUpdate(chatId: string) {
+    this.channel.emit({ chatId });
   }
 
   get events() {
-    return this.event$.asObservable();
+    return this.channel.events;
   }
 }

@@ -1,10 +1,9 @@
 import logging
 from typing import Dict, Any
-from celery import Celery
 from config.embedding_pipeline import get_embedding_pipeline
 from v1.resources.service import get_resource, extract_pdf, get_yt_transcript, callback_resource
 
-from config.celery import celery_app
+from config.task_queue import task
 from v1.domain.governance import resource_governance
 
 pipeline = None
@@ -34,15 +33,9 @@ def extract_content(type: str, resource):
     raise ValueError("Invalid type")
 
 
-@celery_app.task(
-    name="v1.resources.workers.extract_task",
-    bind=True,
-    autoretry_for=(Exception,),
-    retry_backoff=True,
-    max_retries=3
-)
-def extract_task(self, type: str, resource_id: str, acting_user_id: str):
-    logging.info(f"[CELERY][EXTRACT] Start for {resource_id}")
+@task(name="v1.resources.workers.extract_task", retries=3)
+def extract_task(type: str, resource_id: str, acting_user_id: str):
+    logging.info(f"[TASK][EXTRACT] Start for {resource_id}")
 
     if type not in ["PDF", "IMAGE", "VIDEO"]:
         raise ValueError("Invalid type")
@@ -70,37 +63,31 @@ def extract_task(self, type: str, resource_id: str, acting_user_id: str):
             {"resourceId": resource_id, "content": text[:200], "type_worker": "EXTRACT", "status":"SUCCESS"}
         )
 
-        logging.info(f"[CELERY][EXTRACT] Done for {resource_id}")
+        logging.info(f"[TASK][EXTRACT] Done for {resource_id}")
 
         return {"text": text}
 
     except Exception as e:
-        logging.error(f"[CELERY][EMBEDDING][ERROR] {resource_id}: {e}")
+        logging.error(f"[TASK][EMBEDDING][ERROR] {resource_id}: {e}")
 
         callback_resource(resource_id, {"status": "FAILED", "resourceId": resource_id})
 
-        raise self.retry(exc=e, countdown=10)
+        raise
 
 
-@celery_app.task(
-    name="v1.resources.workers.embedding_task",
-    bind=True,
-    autoretry_for=(Exception,),
-    retry_backoff=True,
-    max_retries=3
-)
-def embedding_task(self, resource_data: Dict[str, Any], acting_user_id: str):
+@task(name="v1.resources.workers.embedding_task", retries=3)
+def embedding_task(resource_data: Dict[str, Any], acting_user_id: str):
     resource_id = resource_data.get("id")
     if not resource_id:
-        logging.error("[CELERY][EMBEDDING][ERROR] resource_id missing")
+        logging.error("[TASK][EMBEDDING][ERROR] resource_id missing")
         return
 
     content = resource_data.get("content")
     if not content:
-        logging.warning(f"[CELERY][EMBEDDING] Empty content for {resource_id}")
+        logging.warning(f"[TASK][EMBEDDING] Empty content for {resource_id}")
         return
 
-    logging.info(f"[CELERY][EMBEDDING] Start for {resource_id}")
+    logging.info(f"[TASK][EMBEDDING] Start for {resource_id}")
 
     try:
         metadata_payload = dict(resource_data) 
@@ -120,13 +107,13 @@ def embedding_task(self, resource_data: Dict[str, Any], acting_user_id: str):
             {"resourceId": resource_id, "status": "SUCCESS", "type_worker": "EMMBED"}
         )
 
-        logging.info(f"[CELERY][EMBEDDING] Done for {resource_id}")
+        logging.info(f"[TASK][EMBEDDING] Done for {resource_id}")
 
         return {"status": "success", "resource_id": resource_id}
 
     except Exception as e:
-        logging.error(f"[CELERY][EMBEDDING][ERROR] {resource_id}: {e}")
+        logging.error(f"[TASK][EMBEDDING][ERROR] {resource_id}: {e}")
 
         callback_resource(resource_id, {"status": "FAILED", "resourceId": resource_id})
 
-        raise self.retry(exc=e, countdown=10)
+        raise

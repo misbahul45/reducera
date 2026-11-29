@@ -74,3 +74,51 @@ describe('ChatMessagesRepo attachments', () => {
     expect(query.include.attachments.select.data).toBeUndefined();
   });
 });
+
+describe('ChatMessagesRepo reply stage', () => {
+  let update: jest.Mock;
+  let repo: ChatMessagesRepo;
+
+  const dataOf = () => update.mock.calls[0][0].data;
+
+  beforeEach(() => {
+    update = jest.fn().mockResolvedValue({ id: 'msg-1' });
+    repo = new ChatMessagesRepo({ chatMessage: { update } } as any);
+  });
+
+  it('stores the stage of a message that is still being worked on', async () => {
+    await repo.updateReply('msg-1', { text: 'Mencari materi…', status: 'PROCESSING', stage: 'RETRIEVING' });
+
+    expect(dataOf()).toEqual({ text: 'Mencari materi…', status: 'PROCESSING', stage: 'RETRIEVING' });
+  });
+
+  it('stores streamed words together with the writing stage', async () => {
+    await repo.updateReply('msg-1', { text: 'Debit adalah', status: 'PROCESSING', stage: 'WRITING', citations: [] });
+
+    expect(dataOf()).toMatchObject({ text: 'Debit adalah', stage: 'WRITING' });
+  });
+
+  it.each(['COMPLETED', 'FAILED'] as const)('clears the stage when the message is %s', async (status) => {
+    await repo.updateReply('msg-1', { text: 'Selesai.', status, stage: 'WRITING' });
+
+    expect(dataOf().stage).toBeNull();
+  });
+
+  it('clears the stage of a settled message even when the writer says nothing about it', async () => {
+    await repo.updateReply('msg-1', { text: 'Selesai.', status: 'COMPLETED' });
+
+    expect(dataOf().stage).toBeNull();
+  });
+
+  it('leaves the stage alone when neither status nor stage is sent', async () => {
+    await repo.updateReply('msg-1', { text: 'Teks baru' });
+
+    expect(dataOf()).not.toHaveProperty('stage');
+  });
+
+  it('lets the writer clear the stage of a message that is still processing', async () => {
+    await repo.updateReply('msg-1', { text: 'Menunggu', status: 'PROCESSING', stage: null });
+
+    expect(dataOf().stage).toBeNull();
+  });
+});

@@ -3,7 +3,7 @@ from __future__ import annotations
 from unittest.mock import MagicMock, patch
 
 import pytest
-from celery.exceptions import Reject
+from config.task_queue import TaskRejected
 
 from errors.types import LLMError
 from v1.learning.service import ChatPrompt
@@ -150,7 +150,7 @@ def test_chat_worker_rejects_a_payload_missing_required_fields(missing):
     payload = {k: v for k, v in CHAT_PAYLOAD.items() if k != missing}
 
     with patch.object(workers, "update_message_chat") as update:
-        with pytest.raises(Reject):
+        with pytest.raises(TaskRejected):
             workers.generating_new_content.run(payload)
 
     update.assert_not_called()

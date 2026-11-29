@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import PageHeader from '~/components/play/PageHeader.vue';
 import PlayButton from '~/components/play/PlayButton.vue';
 import EmptyState from '~/components/ui/EmptyState.vue';
 import ErrorState from '~/components/ui/ErrorState.vue';
@@ -14,6 +15,16 @@ const { options, state, status, error, refresh, select, isAdmin } = useStudioTen
 
 const activeId = computed(() => (state.value.kind === 'ready' ? state.value.active.id : ''));
 
+const holdsPage = computed(
+  () =>
+    isAdmin.value ||
+    (status.value === 'pending' && options.value.length === 0) ||
+    Boolean(error.value) ||
+    state.value.kind !== 'ready',
+);
+
+useHead({ title: 'Studio — ReduCera' });
+
 function onSwitch(event: Event) {
   const id = (event.target as HTMLSelectElement).value;
   if (id) select(id);
@@ -21,6 +32,7 @@ function onSwitch(event: Event) {
 </script>
 
 <template>
+  <PageHeader v-if="holdsPage" title="Studio" subtitle="Ruang kerja kreator untuk artikel dan kelas." />
   <EmptyState
     v-if="isAdmin"
     icon-name="i-lucide-store"

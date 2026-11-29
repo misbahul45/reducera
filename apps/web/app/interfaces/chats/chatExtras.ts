@@ -24,3 +24,13 @@ export type OpenMaterialAction = { type: 'OPEN_MATERIAL' }
 
 export type ChatAction = QuizAction | ImproveAction | NoteAction | OpenQuizAction | OpenMaterialAction
 export type RunnableAction = QuizAction | ImproveAction
+
+export type ChatStage =
+  | 'PREPARING'
+  | 'RETRIEVING'
+  | 'SEARCHING_WEB'
+  | 'RECALLING'
+  | 'COMPOSING'
+  | 'WRITING'
+  | 'GENERATING_QUIZ'
+  | 'REWRITING_MATERIAL'

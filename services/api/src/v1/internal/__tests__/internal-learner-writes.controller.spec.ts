@@ -130,6 +130,29 @@ describe('InternalLearnerWritesController', () => {
       expect(chatMessages.updateReply).not.toHaveBeenCalled();
     });
 
+    describe('stage of a reply in progress', () => {
+      it.each(['PREPARING', 'RETRIEVING', 'SEARCHING_WEB', 'RECALLING', 'COMPOSING', 'WRITING', 'GENERATING_QUIZ', 'REWRITING_MATERIAL'])(
+        'accepts the %s stage',
+        async (stage) => {
+          await send('PATCH', target, { ...body, stage }, { actingUser: STUDENT_A_ID }).expect(200);
+
+          expect(chatMessages.updateReply).toHaveBeenCalledWith(MESSAGE_A, { ...body, stage });
+        },
+      );
+
+      it('lets the writer clear the stage with null', async () => {
+        await send('PATCH', target, { ...body, stage: null }, { actingUser: STUDENT_A_ID }).expect(200);
+
+        expect(chatMessages.updateReply).toHaveBeenCalledWith(MESSAGE_A, { ...body, stage: null });
+      });
+
+      it.each([['an unknown stage', 'THINKING'], ['a lowercase stage', 'writing'], ['an empty stage', '']])('rejects %s', async (_name, stage) => {
+        await send('PATCH', target, { ...body, stage }, { actingUser: STUDENT_A_ID }).expect(400);
+
+        expect(chatMessages.updateReply).not.toHaveBeenCalled();
+      });
+    });
+
     describe('citations and actions of a reply', () => {
       const reply = { text: 'Kas itu aset [1].', status: 'COMPLETED' };
       const citation = { index: 1, kind: 'MATERIAL', title: 'Persamaan akuntansi', snippet: 'Aset = Liabilitas + Ekuitas' };

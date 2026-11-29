@@ -20,6 +20,16 @@ KIND_TOPIC = "TOPIC"
 
 CITATION_MARKER = re.compile(r"(\s?)\[(\d{1,2}(?:\s*,\s*\d{1,2})*)\](?!\()")
 
+FENCE_BLOCK = re.compile(r"```.*?```", re.S)
+LINK = re.compile(r"!?\[([^\]]*)\]\([^)]*\)")
+INLINE_CODE = re.compile(r"`([^`]*)`")
+STRONG = re.compile(r"(\*\*|__)(.+?)\1")
+EMPHASIS = re.compile(r"(?<![\w*])[*_]([^*_\n]+?)[*_](?![\w*])")
+LINE_PREFIX = re.compile(r"^\s{0,3}(?:#{1,6}\s+|>\s?|[-*+]\s+|\d{1,2}[.)]\s+)")
+RULE_LINE = re.compile(r"^\s*(?:-{3,}|\*{3,}|_{3,})\s*$")
+HEADING_LINE = re.compile(r"^\s{0,3}(?:#{1,6}\s+(.+?)|\*\*(.+?)\*\*)\s*:?\s*$")
+MARK_LEFTOVER = re.compile(r"\*{1,3}|_{2,}|`")
+
 
 @dataclass(frozen=True)
 class Source:
@@ -35,7 +45,7 @@ class Source:
 
     def as_citation(self) -> dict[str, Any]:
         citation: dict[str, Any] = {"index": self.index, "kind": self.kind, "title": self.title}
-        snippet = " ".join(self.text.split())[:SNIPPET_LENGTH]
+        snippet = plain_text(self.text)[:SNIPPET_LENGTH].strip()
         if snippet:
             citation["snippet"] = snippet
         if self.kind == KIND_WEB and self.url:
@@ -54,14 +64,40 @@ def _clean(value: Any, limit: int) -> str:
     return " ".join(str(value or "").split())[:limit].strip()
 
 
+def plain_text(value: Any) -> str:
+    lines: list[str] = []
+    for line in FENCE_BLOCK.sub(" ", str(value or "")).splitlines():
+        if RULE_LINE.match(line):
+            continue
+        line = LINE_PREFIX.sub("", line)
+        line = LINK.sub(r"\1", line)
+        line = INLINE_CODE.sub(r"\1", line)
+        line = STRONG.sub(r"\2", line)
+        line = EMPHASIS.sub(r"\1", line)
+        lines.append(MARK_LEFTOVER.sub("", line))
+    return " ".join(" ".join(lines).split())
+
+
+def _heading_of(raw: str) -> str:
+    for line in raw.splitlines():
+        match = HEADING_LINE.match(line)
+        if match:
+            return plain_text(match.group(1) or match.group(2))
+    return ""
+
+
 def material_title(result: Mapping[str, Any]) -> str:
     metadata = result.get("metadata") or {}
     for key in ("title", "lesson_title", "resource_title"):
         title = _clean(metadata.get(key), TITLE_LENGTH)
         if title:
             return title
-    text = _clean(result.get("text"), DERIVED_TITLE_LENGTH)
-    return f"{MATERIAL_FALLBACK_TITLE}: {text}…" if text else MATERIAL_FALLBACK_TITLE
+    raw = str(result.get("text") or "")
+    candidate = _heading_of(raw) or plain_text(raw)
+    text = _clean(candidate, DERIVED_TITLE_LENGTH)
+    if not text:
+        return MATERIAL_FALLBACK_TITLE
+    return f"{MATERIAL_FALLBACK_TITLE}: {text}{'…' if len(candidate) > len(text) else ''}"
 
 
 def web_title(item: Mapping[str, Any]) -> str:
@@ -144,5 +180,6 @@ __all__ = [
     "Source",
     "apply_citations",
     "build_sources",
+    "plain_text",
     "render_sources",
 ]

@@ -18,6 +18,9 @@ export interface ConceptSeedReport {
   lessonLinks: number;
 }
 
+const SEED_TRANSACTION_TIMEOUT_MS = 120_000;
+const SEED_TRANSACTION_MAX_WAIT_MS = 15_000;
+
 export class ConceptSeedError extends Error {
   constructor(readonly issues: string[]) {
     super(issues.join('\n'));
@@ -65,7 +68,7 @@ export class ConceptSeeder {
         await tx.conceptCurriculumLink.upsert({ where: { id }, create: link, update: values });
       }
       await tx.conceptCurriculumLink.deleteMany({ where: { id: { notIn: links.map((l) => l.id) } } });
-    });
+    }, { timeout: SEED_TRANSACTION_TIMEOUT_MS, maxWait: SEED_TRANSACTION_MAX_WAIT_MS });
 
     return {
       concepts: concepts.length,

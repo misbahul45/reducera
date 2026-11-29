@@ -1,22 +1,14 @@
 {
-  "version": 2,
-  "builds": [
-    {
-      "src": "src/main.ts",
-      "use": "@vercel/nestjs"
-    }
-  ],
-  "buildCommand": "pnpm install && pnpm run build",
-  "outputDirectory": "dist",
-  "env": {
-    "NODE_ENV": "production"
-  },
+  "$schema": "https://openapi.vercel.sh/vercel.json",
   "installCommand": "pnpm install --frozen-lockfile",
-  "framework": "nestjs",
-  "routes": [
-    {
-      "src": "/(.*)",
-      "dest": "/dist/main.js"
+  "buildCommand": "pnpm run build && pnpm run bundle:vercel && mkdir -p public && printf 'User-agent: *\\nDisallow: /\\n' > public/robots.txt",
+  "outputDirectory": "public",
+  "regions": ["sin1"],
+  "functions": {
+    "api/index.js": {
+      "maxDuration": 300,
+      "includeFiles": "prisma/seed-data/**"
     }
-  ]
+  },
+  "rewrites": [{ "source": "/(.*)", "destination": "/api" }]
 }

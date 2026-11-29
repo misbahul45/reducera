@@ -1,13 +1,22 @@
 import { Injectable } from '@nestjs/common';
-import { Subject } from 'rxjs';
 import { OnEvent } from '@nestjs/event-emitter';
+import { SseBusService, SseChannel } from '../sse-bus.service';
+
+export interface LeaderboardEvent {
+  userId: string;
+  newDate: Date;
+}
 
 @Injectable()
 export class LeaderboardSseService {
-  private event$ = new Subject<{ userId: string; newDate: Date }>();
+  private readonly channel: SseChannel<LeaderboardEvent>;
+
+  constructor(bus: SseBusService) {
+    this.channel = new SseChannel<LeaderboardEvent>(bus, 'leaderboard');
+  }
 
   emitUpdate(userId: string) {
-    this.event$.next({ userId, newDate: new Date() });
+    this.channel.emit({ userId });
   }
 
   @OnEvent('leaderboard.created')
@@ -26,6 +35,6 @@ export class LeaderboardSseService {
   }
 
   get events() {
-    return this.event$.asObservable();
+    return this.channel.events;
   }
 }

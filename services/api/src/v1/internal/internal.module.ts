@@ -24,6 +24,8 @@ import { InternalTopicSourcesController } from './internal-topic-sources.control
 import { TopicSourcesService } from './topic-sources.service';
 import { InternalLessonIntroductionController } from './internal-lesson-introduction.controller';
 import { LessonIntroductionService } from './lesson-introduction.service';
+import { InternalVectorsController } from './internal-vectors.controller';
+import { VectorsService } from '../vectors/vectors.service';
 import { OptimizationModule } from '../optimization/optimization.module';
 import { LearnerModelModule } from '../learner-model/learner-model.module';
 import { ChatContextService } from '../chat/chat-context.service';
@@ -65,7 +67,8 @@ import { AuthzModule } from '@/common/authz/authz.module';
     InternalPromptsController,
     InternalTopicSourcesController,
     InternalLessonIntroductionController,
+    InternalVectorsController,
   ],
-  providers: [InternalServiceGuard, ChatContextService, PracticeQuizService, TopicSourcesService, LessonIntroductionService],
+  providers: [InternalServiceGuard, ChatContextService, PracticeQuizService, TopicSourcesService, LessonIntroductionService, VectorsService],
 })
 export class InternalModule {}

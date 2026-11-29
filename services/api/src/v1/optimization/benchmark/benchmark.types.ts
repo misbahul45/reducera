@@ -3,7 +3,6 @@ import { DatasetRole } from './benchmark-dataset';
 import { ArmSummary, Comparison } from './benchmark-report';
 
 export const BENCHMARK_OPTIMIZER = 'offline-benchmark-v1';
-export const PROMPT_BENCHMARK_QUEUE = 'prompt-benchmark';
 export const BENCHMARK_CASE_PATH = '/benchmark/run-case';
 
 export type BenchmarkStatus = 'QUEUED' | 'RUNNING' | 'COMPLETED' | 'FAILED';

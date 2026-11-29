@@ -2,18 +2,36 @@
 import { computed } from 'vue'
 import type { BaseChatMessage } from '~/interfaces/chats/chatMessage'
 import type { ChatAction } from '~/interfaces/chats/chatExtras'
-import { actionLabel, canSave, isBusy, isRunnable, normalizeActions, normalizeCitations } from '~/lib/chat'
+import {
+  NO_SOURCE_NOTE,
+  actionLabel,
+  canSave,
+  isBusy,
+  isRunnable,
+  isStreaming,
+  lacksSources,
+  normalizeActions,
+  normalizeCitations,
+  normalizeStage,
+  progressLabel,
+  skeletonKind,
+} from '~/lib/chat'
 import { attachmentAlt, attachmentPath, formatSize } from '~/lib/chat-attachments'
-import { renderChatMarkdown } from '~/lib/chat-markdown'
 import { normalizeApiPath } from '~/lib/api'
+import ChatThinking from './ChatThinking.vue'
+import CitedText from './CitedText.vue'
 import CoreAvatar from './CoreAvatar.vue'
 import SourceList from './SourceList.vue'
 
-const props = defineProps<{
-  message: BaseChatMessage
-  learnerName: string
-  disabled: boolean
-}>()
+const props = withDefaults(
+  defineProps<{
+    message: BaseChatMessage
+    learnerName: string
+    disabled: boolean
+    answering?: boolean
+  }>(),
+  { answering: true },
+)
 
 const emit = defineEmits<{
   save: []
@@ -26,13 +44,15 @@ const emit = defineEmits<{
 const isBot = computed(() => props.message.role === 'ASSISTANT')
 const busy = computed(() => isBusy(props.message.status))
 const failed = computed(() => props.message.status === 'FAILED')
+const completed = computed(() => props.message.status === 'COMPLETED')
 const citations = computed(() => normalizeCitations(props.message.citations))
 const actions = computed(() => normalizeActions(props.message.actions))
-const html = computed(() =>
-  isBot.value && props.message.status === 'COMPLETED'
-    ? renderChatMarkdown(props.message.text, citations.value.map((citation) => citation.index), props.message.id)
-    : '',
-)
+const streaming = computed(() => isBot.value && isStreaming(props.message))
+const thinking = computed(() => isBot.value && busy.value && !streaming.value)
+const showReply = computed(() => isBot.value && (streaming.value || completed.value) && (props.message.text ?? '').trim().length > 0)
+const progress = computed(() => progressLabel(props.message))
+const skeleton = computed(() => skeletonKind(normalizeStage(props.message.stage)))
+const noSource = computed(() => lacksSources(props.message, props.answering))
 const savable = computed(() => canSave(props.message))
 const publicApi = useRuntimeConfig().public.API_URL as string
 const images = computed(() =>
@@ -60,7 +80,7 @@ function press(action: ChatAction) {
 <template>
   <li class="rc-chat__msg" :class="isBot ? 'rc-chat__msg--bot' : 'rc-chat__msg--me'" :data-status="message.status">
     <p class="rc-chat__who">
-      <CoreAvatar v-if="isBot" size="sm" :thinking="busy" />
+      <CoreAvatar v-if="isBot" size="sm" />
       <span v-else class="rc-chat__me" aria-hidden="true">{{ learnerName.charAt(0) }}</span>
       {{ isBot ? 'CORE' : learnerName }}
     </p>
@@ -73,14 +93,22 @@ function press(action: ChatAction) {
       </li>
     </ul>
 
-    <p v-if="busy" class="rc-chat__typing" role="status">
-      <span class="rc-chat__dots" aria-hidden="true"><i /><i /><i /></span>
-      <span>{{ message.text }}</span>
-    </p>
-    <div v-else-if="html" class="rc-prose rc-chat__prose" v-html="html" />
-    <p v-else-if="message.text" class="rc-chat__text" :class="{ 'rc-error-text': failed }">{{ message.text }}</p>
+    <ChatThinking v-if="thinking" key="thinking" class="rc-chat__reveal" :label="progress" :kind="skeleton" />
+    <CitedText
+      v-else-if="showReply"
+      key="reply"
+      class="rc-chat__prose rc-chat__reveal"
+      :class="{ 'rc-chat__prose--streaming': streaming }"
+      :text="message.text ?? ''"
+      :citations="citations"
+      :prefix="message.id"
+      :aria-live="streaming ? 'off' : undefined"
+      :aria-busy="streaming ? 'true' : undefined"
+    />
+    <p v-else-if="message.text && !busy" key="text" class="rc-chat__text rc-chat__reveal" :class="{ 'rc-error-text': failed }">{{ message.text }}</p>
 
-    <SourceList v-if="citations.length" :citations="citations" :prefix="message.id" />
+    <SourceList v-if="completed && citations.length" :citations="citations" :prefix="message.id" />
+    <p v-else-if="noSource" class="rc-chat__nosource">{{ NO_SOURCE_NOTE }}</p>
 
     <div v-if="actions.length || savable || failed" class="rc-chat__actions">
       <template v-for="action in actions" :key="action.type">

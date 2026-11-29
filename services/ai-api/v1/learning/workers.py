@@ -2,10 +2,8 @@ from __future__ import annotations
 
 import logging
 
-from celery.exceptions import Reject
-
 from config.agent_session import AgentSession, session_payload_is_safe
-from config.celery import celery_app
+from config.task_queue import CHAT_QUEUE, TaskRejected, task
 from config.embedding_pipeline import get_embedding_pipeline
 from config.model_router import get_router
 from errors.types import CrossServiceError, LLMError
@@ -19,11 +17,14 @@ from v1.learning.content_pipeline import generate_content_material_pipeline
 from v1.learning.dto import GenerateContentMaterialPipeline
 from v1.learning.citations import episode_citations
 from v1.learning.reply import finalize_reply, store_reply
+from v1.learning.reply_stream import ReplyStreamer
 from v1.learning.service import (
     LESSON_PROMPT_VERSION,
+    STATUS_COMPOSE,
     create_content_material,
     update_message_chat,
 )
+from v1.learning.stages import STAGE_COMPOSING, processing
 from v1.learning.turn_record import episode_fields, reason_codes_of, selected_action_of, trace_fields, trace_outputs
 
 
@@ -33,8 +34,8 @@ pipeline = get_embedding_pipeline()
 
 def _reject_if_unsafe(payload: dict) -> None:
     if not session_payload_is_safe(payload):
-        logger.error("[CELERY] refusing to dispatch task with bearer-shaped fields")
-        raise Reject("bearer-shaped fields in celery payload", requeue=False)
+        logger.error("[TASK] refusing to dispatch task with bearer-shaped fields")
+        raise TaskRejected("bearer-shaped fields in task payload")
 
 
 CHAT_PAYLOAD_FIELDS = ("chatId", "userStepId", "messageId", "query")
@@ -44,11 +45,11 @@ CHAT_FAILURE_TEXT = "AI tidak dapat menghasilkan jawaban saat ini. Silakan coba 
 def _require_fields(payload: dict, fields: tuple[str, ...]) -> None:
     missing = [name for name in fields if not payload.get(name)]
     if missing:
-        logger.error("[CELERY] payload is missing required fields: %s", ", ".join(missing))
-        raise Reject(f"missing payload fields: {', '.join(missing)}", requeue=False)
+        logger.error("[TASK] payload is missing required fields: %s", ", ".join(missing))
+        raise TaskRejected(f"missing payload fields: {', '.join(missing)}")
 
 
-def _invoke_reply(prompt, query: str, session: AgentSession):
+def _invoke_reply(prompt, query: str, session: AgentSession, on_text=None):
     def call(messages):
         return get_router().invoke(
             "tutor_reply",
@@ -56,6 +57,7 @@ def _invoke_reply(prompt, query: str, session: AgentSession):
             query=query,
             context_chars=len(prompt.text),
             subject=session.acting_user_id,
+            on_text=on_text,
         )
 
     images = prompt.images.images
@@ -89,18 +91,11 @@ def _session_from_state(state: GenerateContentMaterialPipeline) -> AgentSession:
     )
 
 
-@celery_app.task(
-    name="v1.learning.generate_content_material",
-    bind=True,
-    autoretry_for=(Exception,),
-    dont_autoretry_for=(Reject,),
-    retry_backoff=True,
-    max_retries=3,
-)
-def generate_content_material_task(self, payload: dict):
+@task(name="v1.learning.generate_content_material", retries=3)
+def generate_content_material_task(payload: dict):
     _reject_if_unsafe(payload)
     try:
-        logger.info("Celery Task Triggered: generate_content_material")
+        logger.info("Task triggered: generate_content_material")
         state = GenerateContentMaterialPipeline(**payload)
         session = _session_from_state(state)
         result_state = generate_content_material_pipeline(state)
@@ -201,19 +196,12 @@ def generate_content_material_task(self, payload: dict):
         raise exc
 
 
-@celery_app.task(
-    name="v1.learning.generate_new_content",
-    bind=True,
-    autoretry_for=(Exception,),
-    dont_autoretry_for=(Reject,),
-    retry_backoff=True,
-    max_retries=3,
-)
-def generating_new_content(self, payload: dict):
+@task(name="v1.learning.generate_new_content", queue=CHAT_QUEUE, retries=3)
+def generating_new_content(payload: dict):
     _reject_if_unsafe(payload)
     _require_fields(payload, CHAT_PAYLOAD_FIELDS)
     try:
-        logger.info("Celery Task Triggered: generating_new_content")
+        logger.info("Task triggered: generating_new_content")
         session = _session_from_payload(payload)
         query = payload["query"]
         user_step_id = payload["userStepId"]
@@ -223,11 +211,18 @@ def generating_new_content(self, payload: dict):
 
         pipeline.enable_thinking = False
         prompt = build_chat_prompt(query, message_id, user_step_id, session, chat_id=payload["chatId"])
+        streamer = ReplyStreamer(
+            message_id,
+            session,
+            prompt.sources,
+            update_message_chat,
+            processing(STATUS_COMPOSE, STAGE_COMPOSING),
+        )
         try:
-            routed = _invoke_reply(prompt, query, session)
+            routed = _invoke_reply(prompt, query, session, on_text=streamer)
         except Exception as exc:
             logger.error("[generate_new_content] LLM call failed: %s", exc)
-            update_message_chat(message_id, session, {"text": CHAT_FAILURE_TEXT, "status": "FAILED"})
+            update_message_chat(message_id, session, {"text": CHAT_FAILURE_TEXT, "status": "FAILED", "citations": [], "actions": []})
             raise LLMError(
                 "tutor chat generation failed",
                 details={"trace_id": session.trace_id},
@@ -307,8 +302,8 @@ def generating_new_content(self, payload: dict):
 ACTION_PAYLOAD_FIELDS = ("chatId", "userStepId", "messageId", "action")
 
 
-@celery_app.task(name="v1.learning.run_chat_action", bind=True)
-def run_chat_action_task(self, payload: dict):
+@task(name="v1.learning.run_chat_action", queue=CHAT_QUEUE, retries=0)
+def run_chat_action_task(payload: dict):
     _reject_if_unsafe(payload)
     _require_fields(payload, ACTION_PAYLOAD_FIELDS)
     return run_chat_action(payload, update_message_chat)

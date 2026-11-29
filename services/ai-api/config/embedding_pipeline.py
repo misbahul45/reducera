@@ -7,28 +7,18 @@ from datetime import datetime
 from typing import List, Dict, Any, Optional
 import numpy as np
 
-from llama_index.core import Document, VectorStoreIndex, StorageContext
+from llama_index.core import Document
 from llama_index.core.node_parser import SemanticSplitterNodeParser
-from llama_index.vector_stores.qdrant import QdrantVectorStore
-from qdrant_client import QdrantClient
-from qdrant_client.models import Filter, FieldCondition, MatchValue
-from llama_index.core.schema import TextNode
 
-from config.envs import ENVS
 from errors.types import RetrievalError
 from config.providers import build_chat_model, build_embedding_model
-from config.retrieval_governance import Governance, GovernanceError, RetrievalScope, build_qdrant_filter
-from config.governance_backfill import ensure_payload_indexes
-from config.vector_collections import ensure_collection
+from config.retrieval_governance import Governance, GovernanceError, RetrievalScope, build_vector_filter
+from config.vector_store import ApiVectorStore, VectorItem
 from llama_index.core.node_parser import SentenceSplitter
 
 logger = logging.getLogger("embedding_pipeline")
 logger.setLevel(logging.INFO)
 
-QDRANT_URL = ENVS["QDRANT_URL"]
-QDRANT_API_KEY = ENVS["QDRANT_API_KEY"]
-COLLECTION_NAME = ENVS["QDRANT_COLLECTION"]
-EMBEDDING_DIM = ENVS["EMBEDDING_DIM"]
 RETRIEVAL_K = 20
 MIN_CONCEPT_RESULTS = 3
 GOVERNANCE_KEYS = frozenset({
@@ -44,18 +34,7 @@ def adaptive_chunks(text: str) -> list[str]:
     return SentenceSplitter(chunk_size=512, chunk_overlap=20).split_text(text)
 
 
-qdrant_client = QdrantClient(url=QDRANT_URL, api_key=QDRANT_API_KEY)
-
-try:
-    ensure_collection(qdrant_client, COLLECTION_NAME, EMBEDDING_DIM)
-    ensure_payload_indexes(qdrant_client, COLLECTION_NAME)
-except RuntimeError:
-    raise
-except Exception as e:
-    logger.error(f"Qdrant initialization failed: {e}")
-
-vector_store = QdrantVectorStore(client=qdrant_client, collection_name=COLLECTION_NAME)
-storage_context = StorageContext.from_defaults(vector_store=vector_store)
+vector_store = ApiVectorStore("knowledge")
 
 embed_model = build_embedding_model()
 llm_model = build_chat_model("flash")
@@ -104,24 +83,7 @@ class EmbeddingPipeline:
         self.llm = llm_model
         self.llm_thinking = llm_thinking_model
         self.vector_store = vector_store
-        self.storage_context = storage_context
         self.smart_chunker = SmartChunker(embed_model=self.embed_model)
-
-        self.index = self._load_or_create_index()
-
-    def _load_or_create_index(self) -> VectorStoreIndex:
-        try:
-            return VectorStoreIndex.from_vector_store(
-                self.vector_store,
-                embed_model=self.embed_model
-            )
-        except Exception:
-            return VectorStoreIndex.from_documents(
-                [],
-                storage_context=self.storage_context,
-                embed_model=self.embed_model
-            )
-
 
     @staticmethod
     def _get_md5_hash(text: str) -> str:
@@ -174,27 +136,29 @@ class EmbeddingPipeline:
             cleaned = self.translate(cleaned)
 
         chunks = self.smart_chunker.chunk(cleaned)
-        nodes = []
+        metadatas = [
+            {
+                "source": source_id,
+                "chunk_index": i,
+                **free_metadata,
+                **governance.payload(source_id, i),
+            }
+            for i in range(len(chunks))
+        ]
 
-        for i, chunk in enumerate(chunks):
-            node = TextNode(
-                text=chunk,
-                metadata={
-                    "source": source_id,
-                    "chunk_index": i,
-                    **free_metadata,
-                    **governance.payload(source_id, i),
-                },
-            )
-            nodes.append(node)
+        if chunks:
+            embeddings = self.embed_model.get_text_embedding_batch(chunks)
+            items = [
+                VectorItem(chunk_id=meta["chunk_id"], text=chunk, embedding=embedding, metadata=meta)
+                for chunk, embedding, meta in zip(chunks, embeddings, metadatas)
+            ]
+            self.vector_store.upsert(items)
 
-        VectorStoreIndex.from_documents(
-            nodes,
-            storage_context=self.storage_context,
-            embed_model=self.embed_model,
-        )
+        self.vector_store.prune(source_id, [meta["chunk_id"] for meta in metadatas])
 
-        logger.info(f"[UPSERT] Inserted {len(nodes)} chunks for {source_id}")
+        logger.info(f"[UPSERT] Inserted {len(chunks)} chunks for {source_id}")
+        return len(chunks)
+
     def retrieve(self, query: str, *, scope: RetrievalScope, top_k: int = RETRIEVAL_K):
         if not isinstance(scope, RetrievalScope):
             raise GovernanceError("a retrieval cannot run without a scope")
@@ -205,17 +169,19 @@ class EmbeddingPipeline:
         if self.enable_translation:
             query = self.translate(query)
 
+        embedding = self._embed_query(query, scope)
+
         if scope.concept_ids:
-            results = self._search(query, scope, top_k)
+            results = self._search(embedding, scope, top_k)
             if len(results) < MIN_CONCEPT_RESULTS:
                 seen = {self._chunk_key(item) for item in results}
                 wider = [
-                    item for item in self._search(query, scope.without_concepts(), top_k)
+                    item for item in self._search(embedding, scope.without_concepts(), top_k)
                     if self._chunk_key(item) not in seen
                 ]
                 results = (results + wider)[:top_k]
         else:
-            results = self._search(query, scope, top_k)
+            results = self._search(embedding, scope, top_k)
 
         logger.info(
             "[RETRIEVE] actor=%s domain=%s concepts=%d returned=%d chunks=%s",
@@ -227,21 +193,27 @@ class EmbeddingPipeline:
         )
         return results
 
-    def _search(self, query: str, scope: RetrievalScope, top_k: int):
+    @staticmethod
+    def _retrieval_failure(scope: RetrievalScope, exc: Exception) -> RetrievalError:
+        logger.error("[RETRIEVE] search failed for actor=%s: %s", scope.actor_id, exc)
+        return RetrievalError("retrieval failed", details={"reason": type(exc).__name__})
+
+    def _embed_query(self, query: str, scope: RetrievalScope):
         try:
-            retriever = self.index.as_retriever(
-                similarity_top_k=top_k,
-                vector_store_kwargs={"qdrant_filters": build_qdrant_filter(scope)},
-            )
-            found = retriever.retrieve(query)
+            return self.embed_model.get_query_embedding(query)
         except Exception as exc:
-            logger.error("[RETRIEVE] search failed for actor=%s: %s", scope.actor_id, exc)
-            raise RetrievalError("retrieval failed", details={"reason": type(exc).__name__}) from exc
+            raise self._retrieval_failure(scope, exc) from exc
+
+    def _search(self, embedding, scope: RetrievalScope, top_k: int):
+        try:
+            found = self.vector_store.search(embedding, top_k, build_vector_filter(scope))
+        except Exception as exc:
+            raise self._retrieval_failure(scope, exc) from exc
         return [
             {
-                "score": float(item.score),
-                "text": item.node.text,
-                "metadata": item.node.metadata,
+                "score": item["score"],
+                "text": item["text"],
+                "metadata": item["metadata"],
             }
             for item in found
         ]

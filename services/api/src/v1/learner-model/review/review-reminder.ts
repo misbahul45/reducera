@@ -1,7 +1,5 @@
 import { ReviewView } from './review.service';
 
-export const REVIEW_REMINDER_QUEUE = 'review-reminders';
-export const REVIEW_REMINDER_CRON = '0 18 * * *';
 export const REMINDER_ACTIVE_DAYS = 30;
 export const REMINDER_PAUSE_DAYS = 3;
 export const REMINDER_BATCH = 200;

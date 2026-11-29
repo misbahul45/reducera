@@ -3,8 +3,6 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any
 
-from qdrant_client.models import FieldCondition, Filter, MatchAny, MatchValue
-
 CONTRACT_VERSION = 1
 DOC_KINDS = frozenset({"concept-outline", "resource", "learner-summary"})
 STATUSES = frozenset({"PUBLISHED", "DRAFT", "ARCHIVED"})
@@ -100,26 +98,30 @@ class RetrievalScope:
         return RetrievalScope(self.actor_id, self.domain_id, (), self.tenant_ids)
 
 
-def _equals(key: str, value: str) -> FieldCondition:
-    return FieldCondition(key=key, match=MatchValue(value=value))
+def _equals(field_name: str, value: str) -> dict[str, Any]:
+    return {"eq": [field_name, value]}
 
 
-def _any_of(key: str, values: tuple[str, ...]) -> FieldCondition:
-    return FieldCondition(key=key, match=MatchAny(any=list(values)))
+def _any_of(field_name: str, values: tuple[str, ...]) -> dict[str, Any]:
+    return {"any": [field_name, list(values)]}
 
 
-def build_qdrant_filter(scope: RetrievalScope) -> Filter:
-    access = [
+def build_vector_filter(scope: RetrievalScope) -> dict[str, Any]:
+    access: list[dict[str, Any]] = [
         _equals("access_scope", "PLATFORM"),
-        Filter(must=[_equals("access_scope", "OWNER"), _equals("owner_id", scope.actor_id)]),
+        {"and": [_equals("access_scope", "OWNER"), _equals("owner_id", scope.actor_id)]},
     ]
     if scope.tenant_ids:
-        access.append(Filter(must=[_equals("access_scope", "TENANT"), _any_of("tenant_id", scope.tenant_ids)]))
+        access.append({"and": [_equals("access_scope", "TENANT"), _any_of("tenant_id", scope.tenant_ids)]})
 
-    must: list[Any] = [_equals("status", PUBLISHED), _equals("domain_id", scope.domain_id), Filter(should=access)]
+    must: list[dict[str, Any]] = [
+        _equals("status", PUBLISHED),
+        _equals("domain_id", scope.domain_id),
+        {"or": access},
+    ]
     if scope.concept_ids:
         must.append(_any_of("concept_ids", scope.concept_ids))
-    return Filter(must=must)
+    return {"and": must}
 
 
 __all__ = [
@@ -128,5 +130,5 @@ __all__ = [
     "Governance",
     "GovernanceError",
     "RetrievalScope",
-    "build_qdrant_filter",
+    "build_vector_filter",
 ]

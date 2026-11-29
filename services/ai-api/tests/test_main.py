@@ -7,9 +7,6 @@ import os
 def test_app_creates_without_celery_subprocess():
     with patch.dict(os.environ, {
         'OPENAI_API_KEY': 'test-key',
-        'QDRANT_URL': 'http://localhost:6333',
-        'QDRANT_COLLECTION': 'test',
-        'QDRANT_MEMORY_COLLECTION': 'test-memory',
         'NEST_API': 'http://localhost:3002/api/v1',
         'ADMIN_URL': 'http://localhost:3001',
         'WEB_URL': 'http://localhost:3000',
@@ -34,9 +31,6 @@ def test_app_creates_without_celery_subprocess():
 def test_root_endpoint():
     with patch.dict(os.environ, {
         'OPENAI_API_KEY': 'test-key',
-        'QDRANT_URL': 'http://localhost:6333',
-        'QDRANT_COLLECTION': 'test',
-        'QDRANT_MEMORY_COLLECTION': 'test-memory',
         'NEST_API': 'http://localhost:3002/api/v1',
         'ADMIN_URL': 'http://localhost:3001',
         'WEB_URL': 'http://localhost:3000',
@@ -61,9 +55,6 @@ def test_root_endpoint():
 def test_404_handler():
     with patch.dict(os.environ, {
         'OPENAI_API_KEY': 'test-key',
-        'QDRANT_URL': 'http://localhost:6333',
-        'QDRANT_COLLECTION': 'test',
-        'QDRANT_MEMORY_COLLECTION': 'test-memory',
         'NEST_API': 'http://localhost:3002/api/v1',
         'ADMIN_URL': 'http://localhost:3001',
         'WEB_URL': 'http://localhost:3000',

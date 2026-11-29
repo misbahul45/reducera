@@ -101,3 +101,17 @@ def test_an_image_only_question_skips_only_the_web_step(collaborators):
     _build(IMAGE_ONLY_QUERY)
 
     assert [call.args[2]["text"] for call in status.call_args_list] == [STATUS_RETRIEVAL, STATUS_MEMORY, STATUS_COMPOSE]
+
+
+def test_each_progress_step_names_its_stage_for_the_interface(collaborators):
+    _, _, status = collaborators
+
+    _build("apa ini?")
+
+    assert [(call.args[2]["stage"], call.args[2]["status"]) for call in status.call_args_list] == [
+        ("RETRIEVING", "PROCESSING"),
+        ("SEARCHING_WEB", "PROCESSING"),
+        ("RECALLING", "PROCESSING"),
+        ("COMPOSING", "PROCESSING"),
+    ]
+

@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import pytest
-from langchain_core.messages import AIMessage, HumanMessage
+from langchain_core.messages import AIMessage, AIMessageChunk, HumanMessage
 
 from config.model_router import (
     DEFAULT_TASK_MODES,
@@ -249,3 +249,79 @@ class TestTelemetry:
         assert result.tokens_in is None
         assert result.tokens_out is None
         assert result.model == ""
+
+
+class StreamingModel:
+    def __init__(self, *runs, invoked="Jawaban utuh."):
+        self.runs = list(runs)
+        self.invoked = invoked
+        self.invocations = 0
+
+    def stream(self, messages, **kwargs):
+        run = self.runs.pop(0)
+        for piece in run:
+            if isinstance(piece, Exception):
+                raise piece
+            yield AIMessageChunk(content=piece)
+
+    def invoke(self, messages, **kwargs):
+        self.invocations += 1
+        return AIMessage(content=self.invoked)
+
+
+class TestStreaming:
+    def test_the_listener_hears_the_text_grow_and_the_result_is_the_whole_reply(self):
+        heard = []
+        model = StreamingModel(["Debit ", "adalah ", "sisi kiri."])
+
+        result = router(Factory(flash=model)).invoke("tutor_reply", MESSAGES, query="x", on_text=heard.append)
+
+        assert heard == ["", "Debit", "Debit adalah", "Debit adalah sisi kiri."]
+        assert result.text == "Debit adalah sisi kiri."
+        assert model.invocations == 0
+
+    def test_without_a_listener_the_model_is_called_in_one_piece(self):
+        model = StreamingModel(["tidak dipakai"], invoked="Satu potong.")
+
+        result = router(Factory(flash=model)).invoke("tutor_reply", MESSAGES, query="x")
+
+        assert result.text == "Satu potong."
+        assert model.invocations == 1
+
+    def test_a_stream_that_breaks_falls_back_to_one_piece_and_tells_the_listener_to_rewind(self):
+        heard = []
+        model = StreamingModel(["Awal ", RuntimeError("socket closed")], invoked="Jawaban utuh.")
+
+        result = router(Factory(flash=model)).invoke("tutor_reply", MESSAGES, query="x", on_text=heard.append)
+
+        assert result.text == "Jawaban utuh."
+        assert heard == ["", "Awal", ""]
+        assert model.invocations == 1
+
+    def test_a_stream_without_chunks_falls_back_to_one_piece(self):
+        model = StreamingModel([], invoked="Tanpa potongan.")
+
+        result = router(Factory(flash=model)).invoke("tutor_reply", MESSAGES, query="x", on_text=lambda text: None)
+
+        assert result.text == "Tanpa potongan."
+
+    def test_a_listener_that_raises_never_breaks_the_reply(self):
+        def broken(text):
+            raise RuntimeError("write refused")
+
+        model = StreamingModel(["Tetap ", "jalan."])
+
+        result = router(Factory(flash=model)).invoke("tutor_reply", MESSAGES, query="x", on_text=broken)
+
+        assert result.text == "Tetap jalan."
+
+    def test_an_escalated_attempt_rewinds_the_listener_before_the_second_model_speaks(self):
+        heard = []
+        flash = ScriptedModel(RuntimeError("gateway down"))
+        thinking = StreamingModel(["Jawaban dalam."])
+
+        result = router(Factory(flash, thinking)).invoke("tutor_reply", MESSAGES, query="x", on_text=heard.append)
+
+        assert result.text == "Jawaban dalam."
+        assert heard[0] == ""
+        assert heard[-1] == "Jawaban dalam."

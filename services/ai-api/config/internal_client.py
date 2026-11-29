@@ -90,24 +90,28 @@ class InternalApiClient:
 
     @staticmethod
     def _unwrap(response: requests.Response, url: str) -> dict:
-        status = response.status_code
-        if status < 400:
-            return response.json()
+        return unwrap_response(response, url)
 
-        details = {"url": url, "status": status}
-        if status >= 500:
-            raise CrossServiceError("internal api error", details=details)
-        if status == 401:
-            raise CrossServiceError(
-                "internal api rejected the service credentials",
-                details={**details, "reason": "service_credentials_rejected"},
-            )
-        if status == 403:
-            raise AuthError("acting user is not allowed to use this resource", details=details)
+
+def unwrap_response(response: requests.Response, url: str) -> dict:
+    status = response.status_code
+    if status < 400:
+        return response.json()
+
+    details = {"url": url, "status": status}
+    if status >= 500:
+        raise CrossServiceError("internal api error", details=details)
+    if status == 401:
         raise CrossServiceError(
-            "internal api rejected the request",
-            details={**details, "body": response.text[:ERROR_BODY_LIMIT]},
+            "internal api rejected the service credentials",
+            details={**details, "reason": "service_credentials_rejected"},
         )
+    if status == 403:
+        raise AuthError("acting user is not allowed to use this resource", details=details)
+    raise CrossServiceError(
+        "internal api rejected the request",
+        details={**details, "body": response.text[:ERROR_BODY_LIMIT]},
+    )
 
 
-__all__ = ["InternalApiClient"]
+__all__ = ["InternalApiClient", "unwrap_response"]

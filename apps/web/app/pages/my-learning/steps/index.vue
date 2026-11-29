@@ -416,14 +416,16 @@ onBeforeUnmount(() => {
 
 <template>
   <div class="rc-stack rc-learning">
-    <EmptyState
-      v-if="!lessonId"
-      icon-name="i-lucide-book-open"
-      title="Pilih pelajaran dulu"
-      message="Buka pelajaran dari jalur belajar, lalu tekan Mulai belajar."
-      cta-label="Ke course saya"
-      cta-to="/learn/profile/my-learning"
-    />
+    <template v-if="!lessonId">
+      <PageHeader title="Pengantar" subtitle="Ringkasan pelajaran yang kamu pilih akan muncul di sini." />
+      <EmptyState
+        icon-name="i-lucide-book-open"
+        title="Pilih pelajaran dulu"
+        message="Buka pelajaran dari jalur belajar, lalu tekan Mulai belajar."
+        cta-label="Ke course saya"
+        cta-to="/learn/profile/my-learning"
+      />
+    </template>
     <template v-else>
       <PageHeader title="Pengantar" subtitle="Ringkasan pelajaran ini dibuat untuk gaya belajarmu, hanya dari sumber course yang ada di database." />
 

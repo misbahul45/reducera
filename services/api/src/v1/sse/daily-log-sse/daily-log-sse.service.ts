@@ -1,13 +1,22 @@
 import { Injectable } from '@nestjs/common';
-import { Subject } from 'rxjs';
 import { OnEvent } from '@nestjs/event-emitter';
+import { SseBusService, SseChannel } from '../sse-bus.service';
+
+export interface DailyLogEvent {
+  userId: string;
+  newDate: Date;
+}
 
 @Injectable()
 export class DailyLogSseService {
-  private event$ = new Subject<{ userId: string; newDate: Date }>();
+  private readonly channel: SseChannel<DailyLogEvent>;
+
+  constructor(bus: SseBusService) {
+    this.channel = new SseChannel<DailyLogEvent>(bus, 'daily-log');
+  }
 
   emitUpdate(userId: string) {
-    this.event$.next({ userId, newDate: new Date() });
+    this.channel.emit({ userId });
   }
 
   @OnEvent('daily-activity.created')
@@ -21,6 +30,6 @@ export class DailyLogSseService {
   }
 
   get events() {
-    return this.event$.asObservable();
+    return this.channel.events;
   }
 }

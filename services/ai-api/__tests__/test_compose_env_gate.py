@@ -36,9 +36,6 @@ services:
     environment:
       <<: *ai_runtime_environment
       PORT: 3003
-  celery-worker:
-    environment:
-      <<: *ai_runtime_environment
   web:
     environment:
       NUXT_PUBLIC_API_URL: ${{NUXT_PUBLIC_API_URL}}
@@ -131,18 +128,6 @@ def test_the_api_to_ai_secret_is_allowed_for_the_api_and_the_ai_api(tmp_path):
     result = run_gate(compose, tmp_path)
 
     assert result.returncode == 0, result.stdout
-
-
-def test_the_api_to_ai_secret_is_forbidden_in_the_celery_worker(tmp_path):
-    compose = CLEAN.replace(
-        "  celery-worker:\n    environment:\n      <<: *ai_runtime_environment",
-        "  celery-worker:\n    environment:\n      <<: *ai_runtime_environment\n      INTERNAL_API_SECRET: ${INTERNAL_API_SECRET}",
-    )
-
-    result = run_gate(compose, tmp_path)
-
-    assert result.returncode == 1
-    assert "celery-worker" in result.stdout and "INTERNAL_API_SECRET" in result.stdout
 
 
 def test_the_api_to_ai_secret_is_forbidden_in_the_shared_ai_environment(tmp_path):

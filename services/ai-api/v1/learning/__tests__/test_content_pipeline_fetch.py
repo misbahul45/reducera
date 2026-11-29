@@ -56,4 +56,4 @@ def test_lesson_from_the_internal_api_is_readable_by_attribute():
     assert isinstance(state.lesson, LessonBase)
     assert state.lesson.title == "Apa itu akuntansi"
     assert state.lesson.theme_id is None
-    assert "Apa itu akuntansi" in update.call_args.args[2]["text"]
+    assert update.call_args.args[2]["stage"] == "PREPARING"

@@ -61,10 +61,10 @@ const build = (options: { dataset?: unknown; runs?: unknown[]; candidate?: unkno
     updateBenchmarkRun: jest.fn().mockResolvedValue(undefined),
   };
   const ai = { post: options.post ?? jest.fn(async ({ body }) => aiResult(body)) };
-  const queue = { add: jest.fn().mockResolvedValue(undefined) };
-  const service = new BenchmarkService(prisma as never, policy as never, registry as never, ai as never, queue as never);
+  const jobs = { enqueue: jest.fn().mockResolvedValue({ id: 'job-1' }) };
+  const service = new BenchmarkService(prisma as never, policy as never, registry as never, ai as never, jobs as never);
   service.retryDelayMs = 0;
-  return { service, prisma, policy, registry, ai, queue };
+  return { service, prisma, policy, registry, ai, jobs };
 };
 
 const queuedPlan = (over: Partial<BenchmarkPlan> = {}): BenchmarkPlan => ({
@@ -114,7 +114,7 @@ describe('BenchmarkService.start', () => {
     });
     expect(plan.baseline).toMatchObject({ label: 'tutor-chat-builtin-3', promptId: null });
     expect(plan.baseline.hash).toMatch(/^[0-9a-f]{64}$/);
-    expect(ctx.queue.add).toHaveBeenCalledWith('run', { runId: RUN_ID }, expect.objectContaining({ jobId: RUN_ID, attempts: 1 }));
+    expect(ctx.jobs.enqueue).toHaveBeenCalledWith('prompt.benchmark', { runId: RUN_ID }, { dedupeId: RUN_ID });
     expect(result.data).toMatchObject({ id: RUN_ID, status: 'QUEUED', total: CASES * 4 });
   });
 
@@ -161,7 +161,7 @@ describe('BenchmarkService.start', () => {
 
     await expect(ctx.service.start(ADMIN_A, { name: 'tutor-chat', datasetName: BENCHMARK_DATASET, candidatePromptId: CANDIDATE_ID, repeats: 1, judge: true })).rejects.toMatchObject({ statusCode: 422 });
     expect(ctx.ai.post).not.toHaveBeenCalled();
-    expect(ctx.queue.add).not.toHaveBeenCalled();
+    expect(ctx.jobs.enqueue).not.toHaveBeenCalled();
   });
 
   it('needs a seeded and frozen dataset whose content still matches its recorded digest', async () => {
@@ -179,7 +179,7 @@ describe('BenchmarkService.start', () => {
     const ctx = build({ runs: [{ candidateJson: queuedPlan({ status: 'RUNNING' }) }] });
 
     await expect(ctx.service.start(ADMIN_A, { name: 'tutor-chat', datasetName: BENCHMARK_DATASET, repeats: 1, judge: true })).rejects.toMatchObject({ statusCode: 409 });
-    expect(ctx.queue.add).not.toHaveBeenCalled();
+    expect(ctx.jobs.enqueue).not.toHaveBeenCalled();
   });
 
   it('does not count finished runs against that limit', async () => {
@@ -187,7 +187,7 @@ describe('BenchmarkService.start', () => {
 
     await ctx.service.start(ADMIN_A, { name: 'tutor-chat', datasetName: BENCHMARK_DATASET, repeats: 1, judge: true });
 
-    expect(ctx.queue.add).toHaveBeenCalledTimes(1);
+    expect(ctx.jobs.enqueue).toHaveBeenCalledTimes(1);
   });
 
   it('is for administrators only', async () => {

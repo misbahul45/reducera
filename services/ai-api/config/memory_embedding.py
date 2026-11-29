@@ -1,59 +1,23 @@
 import logging
 import re
+import uuid
 from datetime import datetime
 from typing import Optional
 
-from llama_index.core import Document, VectorStoreIndex, StorageContext
-from llama_index.vector_stores.qdrant import QdrantVectorStore
-from llama_index.core.vector_stores import (
-    MetadataFilter,
-    MetadataFilters,
-    FilterOperator,
-)
-
-from qdrant_client import QdrantClient
-from config.envs import ENVS
-from config.vector_collections import ensure_collection
-
+from config.vector_store import ApiVectorStore, VectorItem
 
 logger = logging.getLogger("memory_manager")
 logger.setLevel(logging.INFO)
 
-QDRANT_URL = ENVS["QDRANT_URL"]
-QDRANT_API_KEY = ENVS["QDRANT_API_KEY"]
-MEMORY_COLLECTION = ENVS["QDRANT_MEMORY_COLLECTION"]
-VECTOR_SIZE = ENVS["EMBEDDING_DIM"]
+MEMORY_QUERY = "memory_query"
 
-qdrant_client = QdrantClient(url=QDRANT_URL, api_key=QDRANT_API_KEY)
-ensure_collection(qdrant_client, MEMORY_COLLECTION, VECTOR_SIZE)
-
-memory_vector_store = QdrantVectorStore(
-    client=qdrant_client,
-    collection_name=MEMORY_COLLECTION,
-)
-
-memory_storage_context = StorageContext.from_defaults(
-    vector_store=memory_vector_store
-)
+memory_vector_store = ApiVectorStore("memory")
 
 
 class MemoryManager:
     def __init__(self, embed_model):
         self.embed_model = embed_model
         self.vector_store = memory_vector_store
-        self.storage_context = memory_storage_context
-
-        try:
-            self.index = VectorStoreIndex.from_vector_store(
-                self.vector_store,
-                embed_model=self.embed_model,
-            )
-        except Exception:
-            self.index = VectorStoreIndex.from_documents(
-                [],
-                storage_context=self.storage_context,
-                embed_model=self.embed_model,
-            )
 
     def upsert(
         self,
@@ -64,19 +28,19 @@ class MemoryManager:
     ):
         cleaned = re.sub(r"\s+", " ", text).strip()
         payload = {
+            **(metadata or {}),
             "userId": user_id,
             "memory_type": memory_type,
             "timestamp": datetime.utcnow().isoformat(),
-            **(metadata or {}),
         }
 
-        doc = Document(text=cleaned, metadata=payload)
-
-        VectorStoreIndex.from_documents(
-            [doc],
-            storage_context=self.storage_context,
-            embed_model=self.embed_model,
+        item = VectorItem(
+            chunk_id=f"memory:{user_id}:{uuid.uuid4()}",
+            text=cleaned,
+            embedding=self.embed_model.get_text_embedding(cleaned),
+            metadata=payload,
         )
+        self.vector_store.upsert([item])
 
         logger.info("[MEMORY UPSERT] inserted memory for user=%s", user_id)
 
@@ -86,37 +50,25 @@ class MemoryManager:
         top_k: int = 10,
         memory_type: Optional[str] = None,
     ):
-        filters = [
-            MetadataFilter(key="userId", value=user_id, operator=FilterOperator.EQ)
-        ]
-
+        conditions = [{"eq": ["userId", user_id]}]
         if memory_type:
-            filters.append(
-                MetadataFilter(key="memory_type", value=memory_type, operator=FilterOperator.EQ)
-            )
-
-        metadata_filters = MetadataFilters(filters=filters)
-
-        retriever = self.index.as_retriever(
-            similarity_top_k=top_k,
-            filters=metadata_filters,
-        )
+            conditions.append({"eq": ["memory_type", memory_type]})
 
         try:
-            nodes = retriever.retrieve("memory_query")
+            embedding = self.embed_model.get_query_embedding(MEMORY_QUERY)
+            found = self.vector_store.search(embedding, top_k, {"and": conditions})
         except Exception as error:
             logger.error("Error retrieving memory: %s", error)
             return []
 
-        results = []
-        for x in nodes:
-            results.append({
-                "score": float(x.score),
-                "text": x.node.text,
-                "metadata": x.node.metadata,
-            })
-
-        return results
+        return [
+            {
+                "score": item["score"],
+                "text": item["text"],
+                "metadata": item["metadata"],
+            }
+            for item in found
+        ]
 
     def retrieve_as_string(
         self,

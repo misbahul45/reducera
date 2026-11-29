@@ -1,6 +1,6 @@
 # ADR-030: Local CPU embeddings as a provider next to Hugging Face Inference
 
-- Status: built and live on the dev stack on 2026-10-17; the choice of provider for the competition host waits for the owner
+- Status: superseded by [ADR-031](ADR-031-vercel-neon-upstash-deployment.md) on 2026-11-29; the local provider, `torch` and the `./models` weights were removed
 - Date: 2026-10-17
 
 ## Context

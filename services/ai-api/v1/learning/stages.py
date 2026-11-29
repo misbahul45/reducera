@@ -1,0 +1,41 @@
+from __future__ import annotations
+
+STAGE_PREPARING = "PREPARING"
+STAGE_RETRIEVING = "RETRIEVING"
+STAGE_SEARCHING_WEB = "SEARCHING_WEB"
+STAGE_RECALLING = "RECALLING"
+STAGE_COMPOSING = "COMPOSING"
+STAGE_WRITING = "WRITING"
+STAGE_GENERATING_QUIZ = "GENERATING_QUIZ"
+STAGE_REWRITING_MATERIAL = "REWRITING_MATERIAL"
+
+STAGES = frozenset(
+    {
+        STAGE_PREPARING,
+        STAGE_RETRIEVING,
+        STAGE_SEARCHING_WEB,
+        STAGE_RECALLING,
+        STAGE_COMPOSING,
+        STAGE_WRITING,
+        STAGE_GENERATING_QUIZ,
+        STAGE_REWRITING_MATERIAL,
+    }
+)
+
+
+def processing(text: str, stage: str) -> dict[str, str]:
+    return {"text": text, "stage": stage, "status": "PROCESSING"}
+
+
+__all__ = [
+    "STAGES",
+    "STAGE_COMPOSING",
+    "STAGE_GENERATING_QUIZ",
+    "STAGE_PREPARING",
+    "STAGE_RECALLING",
+    "STAGE_RETRIEVING",
+    "STAGE_REWRITING_MATERIAL",
+    "STAGE_SEARCHING_WEB",
+    "STAGE_WRITING",
+    "processing",
+]

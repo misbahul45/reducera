@@ -1,11 +1,13 @@
 import type {
   ChatAction,
   ChatCitation,
+  ChatStage,
   CitationRefType,
   CitationVia,
   ImproveInstruction,
   RunnableAction,
 } from '~/interfaces/chats/chatExtras'
+import { plainText } from '~/lib/plain-text'
 
 export const MESSAGE_MAX = 2000
 export const SAVEABLE_MIN = 20
@@ -89,6 +91,9 @@ export function hostOf(url: string | null | undefined): string {
   return href ? new URL(href).host.replace(/^www\./, '') : ''
 }
 
+const plain = (value: unknown, max: number): string | undefined =>
+  typeof value === 'string' ? plainText(value, max) || undefined : undefined
+
 const text = (value: unknown, max: number): string | undefined =>
   typeof value === 'string' && value.trim().length > 0 ? value.trim().slice(0, max) : undefined
 
@@ -99,7 +104,7 @@ export function normalizeCitations(value: unknown): ChatCitation[] {
     if (item === null || typeof item !== 'object') continue
     const raw = item as Record<string, unknown>
     const index = Number(raw.index)
-    const title = text(raw.title, 200)
+    const title = plain(raw.title, 200)
     if (!Number.isInteger(index) || index < 1 || index > 50 || !title) continue
     if (raw.kind !== 'MATERIAL' && raw.kind !== 'WEB' && raw.kind !== 'TOPIC') continue
     if (found.some((citation) => citation.index === index)) continue
@@ -107,7 +112,7 @@ export function normalizeCitations(value: unknown): ChatCitation[] {
       index,
       kind: raw.kind,
       title,
-      snippet: text(raw.snippet, 300),
+      snippet: plain(raw.snippet, 300),
       lessonId: text(raw.lessonId, 64),
       url: raw.kind === 'WEB' ? (safeHref(text(raw.url, 500)) ?? undefined) : undefined,
       refType: REF_TYPES.includes(raw.refType as CitationRefType) ? (raw.refType as CitationRefType) : undefined,
@@ -179,3 +184,75 @@ export function groundingNote(citations: readonly ChatCitation[]): string {
   if (citations.length === 0) return 'Tidak ada sumber course yang dikutip untuk teks ini.'
   return topic > 0 ? `${citations.length} sumber dikutip, ${topic} dari database course.` : `${citations.length} sumber dikutip.`
 }
+
+export const STAGES: readonly ChatStage[] = [
+  'PREPARING',
+  'RETRIEVING',
+  'SEARCHING_WEB',
+  'RECALLING',
+  'COMPOSING',
+  'WRITING',
+  'GENERATING_QUIZ',
+  'REWRITING_MATERIAL',
+]
+
+export const STAGE_LABELS: Record<ChatStage, string> = {
+  PREPARING: 'Menyiapkan konteks pelajaranmu…',
+  RETRIEVING: 'Mencari materi yang relevan…',
+  SEARCHING_WEB: 'Mengecek sumber tambahan di web…',
+  RECALLING: 'Mengingat obrolan sebelumnya…',
+  COMPOSING: 'Menyusun jawaban…',
+  WRITING: 'CORE sedang menulis…',
+  GENERATING_QUIZ: 'Menyusun soal latihan…',
+  REWRITING_MATERIAL: 'Menulis ulang materi…',
+}
+
+export const CONNECTING_LABEL = 'Menghubungkan ke CORE…'
+export const WORKING_LABEL = 'CORE sedang memproses…'
+export const SLOW_AFTER_MS = 45_000
+
+export const normalizeStage = (value: unknown): ChatStage | null =>
+  typeof value === 'string' && (STAGES as readonly string[]).includes(value) ? (value as ChatStage) : null
+
+type Progressing = { status: string; stage?: string | null; text?: string | null }
+
+export const isStreaming = (message: Progressing): boolean =>
+  isBusy(message.status) && normalizeStage(message.stage) === 'WRITING' && (message.text ?? '').trim().length > 0
+
+export function progressLabel(message: Progressing): string {
+  const stage = normalizeStage(message.stage)
+  if (stage) return STAGE_LABELS[stage]
+  if (message.status === 'PENDING') return CONNECTING_LABEL
+  const legacy = (message.text ?? '').trim()
+  return legacy.length > 0 ? legacy : WORKING_LABEL
+}
+
+export type SkeletonKind = 'text' | 'list'
+
+export const skeletonKind = (stage: ChatStage | null): SkeletonKind => (stage === 'GENERATING_QUIZ' ? 'list' : 'text')
+
+export function internalHref(citation: Pick<ChatCitation, 'refType' | 'refId'>): string | null {
+  if (citation.refType !== 'SUBTOPIC' || !citation.refId) return null
+  return /^[a-zA-Z0-9-]{1,64}$/.test(citation.refId) ? `/my-learning/sub-topics/${citation.refId}` : null
+}
+
+const SUBSTANTIAL_ANSWER = 60
+
+export function lacksSources(
+  message: {
+    role: string
+    status: string
+    text?: string | null
+    citations?: unknown
+    actions?: unknown
+  },
+  answersLearner = true,
+): boolean {
+  if (!answersLearner) return false
+  if (message.role !== 'ASSISTANT' || message.status !== 'COMPLETED') return false
+  if (normalizeCitations(message.citations).length > 0) return false
+  if (normalizeActions(message.actions).some((action) => action.type === 'OPEN_QUIZ' || action.type === 'OPEN_MATERIAL')) return false
+  return (message.text ?? '').trim().length >= SUBSTANTIAL_ANSWER
+}
+
+export const NO_SOURCE_NOTE = 'Tidak ada sumber yang dikutip untuk jawaban ini.'

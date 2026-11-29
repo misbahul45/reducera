@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { ChatCitation } from '~/interfaces/chats/chatExtras'
-import { groundingNote, safeHref, sourceLabel, viaLabels } from '~/lib/chat'
+import { groundingNote, internalHref, safeHref, sourceLabel, viaLabels } from '~/lib/chat'
 import { citationAnchor } from '~/lib/chat-markdown'
 
 const props = withDefaults(
@@ -23,6 +23,7 @@ const props = withDefaults(
         <span class="rc-sources__index">{{ citation.index }}</span>
         <span class="rc-sources__body">
           <a v-if="safeHref(citation.url)" :href="safeHref(citation.url)!" target="_blank" rel="noopener noreferrer">{{ citation.title }}</a>
+          <NuxtLink v-else-if="internalHref(citation)" :to="internalHref(citation)!">{{ citation.title }}</NuxtLink>
           <span v-else class="rc-sources__name">{{ citation.title }}</span>
           <span class="rc-hint">
             {{ sourceLabel(citation) }}
@@ -90,6 +91,10 @@ const props = withDefaults(
   color: var(--rc-secondary);
   font-weight: 700;
   text-decoration: underline;
+}
+.rc-sources__body a:focus-visible {
+  outline: 3px solid var(--rc-focus);
+  outline-offset: 2px;
 }
 .rc-sources__name {
   font-weight: 700;

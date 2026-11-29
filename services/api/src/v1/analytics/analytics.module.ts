@@ -6,19 +6,17 @@ import { EventLogController } from './events/event-log.controller';
 import { EventLogService } from './events/event-log.service';
 import { SnapshotController } from './snapshots/snapshot.controller';
 import { SnapshotService } from './snapshots/snapshot.service';
-import { SnapshotProcessor, SNAPSHOT_QUEUE } from './snapshots/snapshot.processor';
-import { SnapshotScheduler } from './snapshots/snapshot.scheduler';
-import { BullModule } from '@nestjs/bullmq';
+import { SnapshotJobHandler } from './snapshots/snapshot.handler';
 
 @Module({
-  imports: [PrismaModule, BullModule.registerQueue({ name: SNAPSHOT_QUEUE })],
+  imports: [PrismaModule],
   controllers: [
     CreatorAnalyticsController,
     AdminAnalyticsController,
     EventLogController,
     SnapshotController,
   ],
-  providers: [EventLogService, SnapshotService, SnapshotProcessor, SnapshotScheduler],
+  providers: [EventLogService, SnapshotService, SnapshotJobHandler],
   exports: [EventLogService, SnapshotService],
 })
 export class AnalyticsModule {}

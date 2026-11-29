@@ -19,6 +19,7 @@ from v1.learning.material_rewrite import build_rewrite_prompt
 from v1.learning.practice_quiz import GeneratedQuiz, build_quiz_prompt, parse_quiz
 from v1.learning.reply import MessageWriter
 from v1.learning.reply_actions import validate_action
+from v1.learning.stages import STAGE_GENERATING_QUIZ, STAGE_REWRITING_MATERIAL, processing
 from v1.learning.turn_record import episode_fields, micro_plan_of, strategy_of
 from v1.tutor.learner_block import read_learner_snapshot, render_snapshot_block
 
@@ -37,6 +38,7 @@ STATUS = {
     "QUIZ": "Menyusun soal latihan untukmu…",
     "IMPROVE_MATERIAL": "Menulis ulang materinya…",
 }
+STAGE = {"QUIZ": STAGE_GENERATING_QUIZ, "IMPROVE_MATERIAL": STAGE_REWRITING_MATERIAL}
 LABEL = {"QUIZ": "chat-action-quiz-1", "IMPROVE_MATERIAL": "chat-action-improve-1"}
 INSTRUCTION_TEXT = {
     "SIMPLIFY": "lebih sederhana",
@@ -227,7 +229,7 @@ def run_chat_action(payload: dict, write: MessageWriter) -> dict[str, Any]:
         return {"message": "rejected"}
 
     kind = action["type"]
-    write(message_id, session, {"text": STATUS[kind], "status": "PROCESSING"})
+    write(message_id, session, processing(STATUS[kind], STAGE[kind]))
     try:
         result = _run_quiz(payload, session, action, write) if kind == "QUIZ" else _run_improve(payload, session, action, write)
     except NoTopicSources:

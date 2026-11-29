@@ -74,7 +74,9 @@ scan "legacy topic mastery tables used by code" sh -c "
     | grep -v -E '/__tests__/|\\.spec\\.ts:' || true
 "
 
-scan "api references qdrant client directly" sh -c "grep -rn 'qdrant_client\\|QdrantClient' services/api/src 2>/dev/null | grep -v node_modules || true"
+scan "ai-api opens a database or vector driver" sh -c "grep -rnE 'psycopg|asyncpg|sqlalchemy|pgvector' services/ai-api --include=*.py --exclude-dir=.venv 2>/dev/null || true"
+
+scan "api calls an embedding endpoint" sh -c "grep -rnE 'mistral-embed|/embeddings|MISTRAL_API_KEY' services/api/src 2>/dev/null | grep -v -E '/__tests__/|\\.spec\\.ts:' || true"
 
 scan "api imports ChatOpenAI/ChatGoogleGenerativeAI/ChatAnthropic" sh -c "grep -rnE 'ChatOpenAI|ChatGoogleGenerativeAI|ChatAnthropic' services/api/src 2>/dev/null | grep -v node_modules || true"
 

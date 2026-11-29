@@ -66,43 +66,28 @@ def main() -> int:
                 "source_kind": "golden-graph",
             }
             try:
-                before = _qdrant_count()
-                pipeline.upsert_document(
+                stored = pipeline.upsert_document(
                     content=content,
                     source_id=source_id,
                     metadata=metadata,
                     governance=outline_governance(topic["id"]),
                 )
-                after = _qdrant_count()
-                delta = max(0, after - before)
-                total_chunks += delta
-                log.info(f"[{total_topics:>2}/{sum(len(l['topics']) for l in levels)}] {topic['id']:<40} chunks+={delta} (qdrant total {after})")
+                total_chunks += stored
+                log.info(f"[{total_topics:>2}/{sum(len(l['topics']) for l in levels)}] {topic['id']:<40} chunks={stored}")
             except Exception as e:
                 log.exception(f"[fail] {topic['id']}: {e}")
                 failures.append(topic["id"])
 
     elapsed = time.time() - started
-    final = _qdrant_count()
     log.info("=" * 60)
     log.info(f"Total topics: {total_topics}")
     log.info(f"Successful:   {total_topics - len(failures)}")
     log.info(f"Failed:       {len(failures)}")
     if failures:
         log.info(f"  -> {', '.join(failures)}")
-    log.info(f"Chunks added: {total_chunks}")
-    log.info(f"Qdrant total: {final}")
+    log.info(f"Chunks stored: {total_chunks}")
     log.info(f"Elapsed:      {elapsed:.1f}s")
     return 0 if not failures else 1
-
-
-def _qdrant_count() -> int:
-    from config.embedding_pipeline import qdrant_client, COLLECTION_NAME
-    try:
-        info = qdrant_client.get_collection(COLLECTION_NAME)
-        return int(info.points_count or 0)
-    except Exception as e:
-        log.debug(f"qdrant count failed: {e}")
-        return 0
 
 
 if __name__ == "__main__":

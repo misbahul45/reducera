@@ -7,7 +7,7 @@ import pytest
 from config.agent_session import mint_session
 from v1.learning.reply import ACTION_ONLY_TEXT, finalize_reply, store_reply
 from v1.learning.reply_actions import extract_actions
-from v1.learning.sources import Source, apply_citations, build_sources, render_sources
+from v1.learning.sources import Source, apply_citations, build_sources, plain_text, render_sources
 
 SESSION = mint_session(acting_user_id="user-1")
 
@@ -86,6 +86,37 @@ class TestSources:
         (source,) = build_sources([{"text": "Persamaan akuntansi dasar menyatakan bahwa aset sama dengan liabilitas plus ekuitas.", "metadata": {}}], [])
 
         assert source.title.startswith("Materi ReduCera: Persamaan akuntansi dasar")
+
+    def test_a_material_title_comes_from_its_heading_without_any_markdown(self):
+        raw = "- Laporan laba rugi.\n- Jurnal penutup.\n---\n**Perbedaan Usaha Jasa dan Usaha Dagang**\n- **Usaha Jasa:** Pendapatan berasal dari jasa."
+
+        (source,) = build_sources([{"text": raw, "metadata": {}}], [])
+
+        assert source.title == "Materi ReduCera: Perbedaan Usaha Jasa dan Usaha Dagang"
+
+    def test_a_snippet_reads_as_plain_text_in_the_order_of_the_material(self):
+        raw = "- Laporan laba rugi.\n- Jurnal penutup.\n---\n**Perbedaan Usaha Jasa dan Usaha Dagang**\n- **Usaha Jasa:** Pendapatan berasal dari jasa."
+
+        (source,) = build_sources([{"text": raw, "metadata": {}}], [])
+
+        snippet = source.as_citation()["snippet"]
+        assert snippet == "Laporan laba rugi. Jurnal penutup. Perbedaan Usaha Jasa dan Usaha Dagang Usaha Jasa: Pendapatan berasal dari jasa."
+        assert "**" not in snippet and "---" not in snippet
+
+    def test_a_title_cut_short_ends_with_an_ellipsis_and_a_short_one_does_not(self):
+        long_text = "Persamaan akuntansi dasar menyatakan bahwa aset sama dengan liabilitas plus ekuitas pada setiap saat."
+
+        (long_source,) = build_sources([{"text": long_text, "metadata": {}}], [])
+        (short_source,) = build_sources([{"text": "Kas adalah aset.", "metadata": {}}], [])
+
+        assert long_source.title.endswith("…")
+        assert short_source.title == "Materi ReduCera: Kas adalah aset."
+
+    def test_plain_text_keeps_the_words_and_drops_the_marks(self):
+        assert plain_text("## Jurnal umum\n> Catat tiap transaksi\n1. Lihat [panduan](https://contoh.id/a) dan `Kas`.") == "Jurnal umum Catat tiap transaksi Lihat panduan dan Kas."
+        assert plain_text("Pasal 2. Saldo awal Rp 1.000.000 dan e-faktur.") == "Pasal 2. Saldo awal Rp 1.000.000 dan e-faktur."
+        assert plain_text("**Perbedaan Usaha Jasa dan…") == "Perbedaan Usaha Jasa dan…"
+        assert plain_text(None) == ""
 
     def test_the_number_of_sources_is_bounded(self):
         rag = [{"text": f"materi {i}", "metadata": {}} for i in range(20)]

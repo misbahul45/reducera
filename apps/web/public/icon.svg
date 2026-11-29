@@ -1,18 +1,25 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48">
   <defs>
-    <linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#0B7285"/>
-      <stop offset="1" stop-color="#1C5D99"/>
+    <linearGradient id="badge" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#8BE04A"/>
+      <stop offset="1" stop-color="#58CC02"/>
     </linearGradient>
-    <radialGradient id="r" cx="0.35" cy="0.35" r="0.6">
-      <stop offset="0" stop-color="#FFFFFF" stop-opacity="0.7"/>
-      <stop offset="1" stop-color="#FFFFFF" stop-opacity="0"/>
+    <radialGradient id="pearl" cx="0.34" cy="0.3" r="0.85">
+      <stop offset="0" stop-color="#FFFFFF"/>
+      <stop offset="0.5" stop-color="#F4FBFF"/>
+      <stop offset="1" stop-color="#49C0F8"/>
     </radialGradient>
+    <clipPath id="clip"><rect width="48" height="45" rx="13"/></clipPath>
   </defs>
-  <rect width="512" height="512" fill="url(#g)" rx="96"/>
-  <circle cx="256" cy="256" r="170" fill="#FFFFFF" opacity="0.18"/>
-  <circle cx="256" cy="256" r="118" fill="url(#r)"/>
-  <path d="M60 360 Q256 460 452 360" stroke="#FFFFFF" stroke-width="14" stroke-linecap="round" fill="none" opacity="0.9"/>
-  <path d="M60 392 Q256 472 452 392" stroke="#FFFFFF" stroke-width="10" stroke-linecap="round" fill="none" opacity="0.7"/>
-  <text x="256" y="290" font-family="Ubuntu, sans-serif" font-size="72" font-weight="700" fill="#FFFFFF" text-anchor="middle">ReduCera</text>
+  <rect y="3" width="48" height="45" rx="13" fill="#3E9A00"/>
+  <rect width="48" height="45" rx="13" fill="url(#badge)"/>
+  <g clip-path="url(#clip)">
+    <ellipse cx="24" cy="-6" rx="34" ry="16" fill="#FFFFFF" opacity="0.14"/>
+    <circle cx="24" cy="22" r="10.5" fill="url(#pearl)"/>
+    <ellipse cx="20.2" cy="17.8" rx="3.6" ry="2.2" transform="rotate(-28 20.2 17.8)" fill="#FFFFFF" opacity="0.9"/>
+    <path d="M-4 34 Q2 30 8 34 T20 34 T32 34 T44 34 T56 34 V50 H-4 Z" fill="#49C0F8"/>
+    <path d="M-4 40 Q2 36 8 40 T20 40 T32 40 T44 40 T56 40 V50 H-4 Z" fill="#2D8FC4"/>
+  </g>
+  <path d="M38 4.5 Q38 9 42.5 9 Q38 9 38 13.5 Q38 9 33.5 9 Q38 9 38 4.5 Z" fill="#FFC800" stroke="#C79A00" stroke-width="0.7" stroke-linejoin="round"/>
+  <path d="M10.5 9.4 Q10.5 12 13.1 12 Q10.5 12 10.5 14.6 Q10.5 12 7.9 12 Q10.5 12 10.5 9.4 Z" fill="#FFFFFF" opacity="0.9"/>
 </svg>

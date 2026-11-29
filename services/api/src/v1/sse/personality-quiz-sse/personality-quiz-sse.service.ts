@@ -1,32 +1,34 @@
 import { Injectable } from '@nestjs/common';
 import { OnEvent } from '@nestjs/event-emitter';
-import { Subject } from 'rxjs';
+import { SseBusService, SseChannel } from '../sse-bus.service';
+
+export interface PersonalityQuizEvent {
+  userId: string;
+  personalityQuizId: string;
+  newDate: Date;
+}
 
 @Injectable()
 export class PersonalityQuizSseService {
-  private eventsSubject$ = new Subject<{
-    userId: string;
-    personalityQuizId: string;
-    newDate: Date;
-  }>();
+  private readonly channel: SseChannel<PersonalityQuizEvent>;
+
+  constructor(bus: SseBusService) {
+    this.channel = new SseChannel<PersonalityQuizEvent>(bus, 'personality-quiz');
+  }
 
   emitUpdate(data: { userId: string; personalityQuizId: string }) {
-    this.eventsSubject$.next({
-      userId: data.userId,
-      personalityQuizId: data.personalityQuizId,
-      newDate: new Date(),
-    });
+    this.channel.emit({ userId: data.userId, personalityQuizId: data.personalityQuizId });
   }
 
   @OnEvent('personalityQuiz.created')
   handleQuizCreated(payload: any) {
     this.emitUpdate({
       userId: payload.userId,
-      personalityQuizId: payload.personalityQuizId, 
+      personalityQuizId: payload.personalityQuizId,
     });
   }
 
   get events$() {
-    return this.eventsSubject$.asObservable();
+    return this.channel.events;
   }
 }

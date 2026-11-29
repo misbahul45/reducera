@@ -71,6 +71,32 @@ def _usage_of(message: Any) -> tuple[int | None, int | None]:
     )
 
 
+TextListener = Callable[[str], None]
+
+
+def _notify(on_text: TextListener, text: str) -> None:
+    try:
+        on_text(text)
+    except Exception:
+        logger.warning("text listener failed, streaming continues", exc_info=True)
+
+
+def _stream_message(model: Any, messages: list[Any], model_kwargs: Mapping[str, Any], on_text: TextListener) -> Any:
+    _notify(on_text, "")
+    merged: Any = None
+    try:
+        for chunk in model.stream(messages, **model_kwargs):
+            merged = chunk if merged is None else merged + chunk
+            _notify(on_text, llm_registry.message_text(merged))
+    except Exception:
+        logger.warning("streaming failed, the reply is requested in one piece", exc_info=True)
+        _notify(on_text, "")
+        return model.invoke(messages, **model_kwargs)
+    if merged is None:
+        return model.invoke(messages, **model_kwargs)
+    return merged
+
+
 def _total_tokens(attempts: Sequence["Attempt"], field_name: str) -> int | None:
     known = [getattr(a, field_name) for a in attempts if getattr(a, field_name) is not None]
     return sum(known) if known else None
@@ -278,6 +304,7 @@ class ModelRouter:
         context_chars: int = 0,
         history_turns: int = 0,
         subject: str = "",
+        on_text: TextListener | None = None,
         **model_kwargs: Any,
     ) -> RoutedResult:
         if isinstance(messages, str):
@@ -297,7 +324,7 @@ class ModelRouter:
         escalations = 0
 
         while True:
-            attempt, text = self._attempt(mode, task, messages, validator, model_kwargs)
+            attempt, text = self._attempt(mode, task, messages, validator, model_kwargs, on_text)
             attempts.append(attempt)
             if attempt.ok:
                 result = RoutedResult(
@@ -343,6 +370,7 @@ class ModelRouter:
         messages: Sequence[Any],
         validator: Validator | None,
         model_kwargs: Mapping[str, Any],
+        on_text: TextListener | None = None,
     ) -> tuple[Attempt, str]:
         started = self._clock()
         error: str | None = None
@@ -353,7 +381,11 @@ class ModelRouter:
         try:
             model = self._factory(mode, task)
             model_name = str(getattr(model, "model_name", None) or getattr(model, "model", None) or "")
-            message = model.invoke(list(messages), **model_kwargs)
+            message = (
+                _stream_message(model, list(messages), model_kwargs, on_text)
+                if on_text is not None
+                else model.invoke(list(messages), **model_kwargs)
+            )
             tokens_in, tokens_out = _usage_of(message)
             text = llm_registry.message_text(message)
             if not text:

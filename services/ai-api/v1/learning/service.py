@@ -16,6 +16,13 @@ from v1.learning.chat_template import BUILTIN_CHAT_TEMPLATE
 from v1.learning.dto import CitationDto
 from v1.learning.hybrid import rank_hybrid
 from v1.learning.sources import KIND_MATERIAL, KIND_TOPIC, KIND_WEB, Source, render_sources
+from v1.learning.stages import (
+    STAGE_COMPOSING,
+    STAGE_RECALLING,
+    STAGE_RETRIEVING,
+    STAGE_SEARCHING_WEB,
+    processing,
+)
 from v1.learning.topic_sources import fetch_topic_sources
 from v1.tutor.learner_block import read_learner_snapshot, render_snapshot_block
 
@@ -93,7 +100,7 @@ def build_chat_prompt(
     pipeline = get_embedding_pipeline()
     snapshot = read_learner_snapshot(session, user_step_id=user_step_id, intent="DOUBT")
 
-    update_message_chat(message_id, session, {"text": STATUS_RETRIEVAL, "status": "PROCESSING"})
+    update_message_chat(message_id, session, processing(STATUS_RETRIEVAL, STAGE_RETRIEVING))
     try:
         user_step = get_user_step(user_step_id, session)
         user_step_title = user_step.get("title", user_step_id)
@@ -118,10 +125,10 @@ def build_chat_prompt(
     if image_only:
         web_results = []
     else:
-        update_message_chat(message_id, session, {"text": STATUS_WEB, "status": "PROCESSING"})
+        update_message_chat(message_id, session, processing(STATUS_WEB, STAGE_SEARCHING_WEB))
         web_results = tool_web_search_results(query, limit=WEB_RESULT_LIMIT)
 
-    update_message_chat(message_id, session, {"text": STATUS_MEMORY, "status": "PROCESSING"})
+    update_message_chat(message_id, session, processing(STATUS_MEMORY, STAGE_RECALLING))
     memory = segment_tool_output(
         "learner_memory",
         memory_manager.retrieve_as_string(
@@ -132,7 +139,7 @@ def build_chat_prompt(
         trust="learner-derived",
     )
 
-    update_message_chat(message_id, session, {"text": STATUS_COMPOSE, "status": "PROCESSING"})
+    update_message_chat(message_id, session, processing(STATUS_COMPOSE, STAGE_COMPOSING))
 
     topic = fetch_topic_sources(session, user_step_id=user_step_id)
     sources = rank_hybrid(search_query, topic["sources"], rag_results or [], web_results or [], include_web=not image_only)

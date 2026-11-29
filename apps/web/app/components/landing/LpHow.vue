@@ -1,39 +1,88 @@
 <script setup lang="ts">
 import { LANDING_COPY as C } from '~/lib/landing-copy';
-import { LANDING_FACTS as F } from '~/lib/landing-facts';
+import { loadLandingMotion, prefersReducedMotion } from '~/lib/landing-motion';
 
-const rule = `{
-  "code": "CONCEPT_PASSED",
-  "version": 1,
-  "eventType": "ASSESSMENT_COMPLETED",
-  "rewardKind": "XP",
-  "amount": ${F.xpPerConceptPassed},
-  "active": true
-}`;
+const root = ref<HTMLElement | null>(null);
+const pin = ref<HTMLElement | null>(null);
+const step = ref(0);
+const score = ref(0.74);
+const scoreMotion = { value: 0.74 };
+let pinned: { start: number; end: number } | null = null;
+let dispose: (() => void) | null = null;
 
-const ledger = `ruleId        CONCEPT_PASSED
-ruleVersion   1
-kind          XP
-points        ${F.xpPerConceptPassed}
-idempotencyKey reward:CONCEPT_PASSED:v1:<learner>:<concept>
-append-only   ya (tidak bisa diubah)`;
+function go(index: number) {
+  if (pinned) {
+    const target = pinned.start + ((pinned.end - pinned.start) * index) / 2 + (index === 2 ? -2 : 2);
+    window.scrollTo({ top: target, behavior: prefersReducedMotion() ? 'auto' : 'smooth' });
+    return;
+  }
+  step.value = index;
+}
+
+watch(step, async (index) => {
+  if (index !== 1 || prefersReducedMotion()) return;
+  const { gsap } = await loadLandingMotion();
+  gsap.fromTo(scoreMotion, { value: 0.42 }, { value: 0.74, duration: 1.4, ease: 'expo.out', onUpdate: () => (score.value = scoreMotion.value) });
+});
+
+onMounted(async () => {
+  if (prefersReducedMotion() || !pin.value) return;
+  const { gsap, ScrollTrigger } = await loadLandingMotion();
+  if (!pin.value) return;
+  const media = gsap.matchMedia();
+  media.add('(min-width: 1024px) and (min-height: 700px)', () => {
+    const trigger = ScrollTrigger.create({
+      trigger: pin.value,
+      start: 'center center',
+      end: () => `+=${Math.round(window.innerHeight * 1.5)}`,
+      pin: true,
+      anticipatePin: 1,
+      snap: { snapTo: [0, 0.5, 1], duration: { min: 0.2, max: 0.5 }, delay: 0.08, ease: 'power1.inOut' },
+      onUpdate: (self) => {
+        const next = Math.min(2, Math.floor(self.progress * 3));
+        if (next !== step.value) step.value = next;
+      },
+      onRefresh: (self) => {
+        pinned = { start: self.start, end: self.end };
+      },
+    });
+    pinned = { start: trigger.start, end: trigger.end };
+    return () => {
+      pinned = null;
+    };
+  });
+  dispose = () => media.revert();
+});
+
+onBeforeUnmount(() => dispose?.());
 </script>
 
 <template>
-  <LpSection id="cara-kerja" :title="C.how.title" :lead="C.how.lead">
-    <ol class="lp-steps">
-      <li v-for="step in C.how.steps" :key="step.title" class="lp-card">
-        <h3 class="lp-card__title">{{ step.title }}</h3>
-        <p class="lp-card__body">{{ step.body }}</p>
-      </li>
-    </ol>
-    <div class="lp-code-grid">
-      <figure class="lp-code">
-        <pre :aria-label="C.how.ruleLabel"><code>{{ rule }}</code></pre>
-      </figure>
-      <figure class="lp-code">
-        <pre :aria-label="C.how.ledgerLabel"><code>{{ ledger }}</code></pre>
-      </figure>
+  <section id="cara-kerja" ref="root" class="home-how" aria-labelledby="how-title">
+    <div ref="pin" class="home-container home-how__grid">
+      <div class="home-how__copy">
+        <h2 id="how-title" class="home-h2"><LpEm :text="C.how.title" /></h2>
+        <p class="home-lead">{{ C.how.lead }}</p>
+        <ol class="home-how__steps">
+          <li v-for="(item, i) in C.how.steps" :key="item.title" :class="{ 'is-active': step === i }">
+            <button type="button" class="home-how__step" :aria-pressed="step === i" aria-controls="how-panel" @click="go(i)">
+              <span class="home-how__check" aria-hidden="true"><Icon name="lucide:check" /></span>
+              <span class="home-how__text">
+                <strong>{{ item.title }}</strong>
+                <span>{{ item.body }}</span>
+              </span>
+            </button>
+            <div class="home-how__inline" aria-hidden="true">
+              <LpHowVisual :index="i" :score="0.74" />
+            </div>
+          </li>
+        </ol>
+      </div>
+      <div id="how-panel" class="home-how__panel" aria-hidden="true">
+        <div v-for="(item, i) in C.how.steps" :key="item.title" class="home-how__visual" :class="{ 'is-active': step === i }">
+          <LpHowVisual :index="i" :score="i === 1 ? score : 0.74" />
+        </div>
+      </div>
     </div>
-  </LpSection>
+  </section>
 </template>

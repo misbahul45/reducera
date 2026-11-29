@@ -33,9 +33,23 @@ export const KnowledgeJobSchema = credentialFree(
     .strict(),
 );
 
+export const UserStepJobSchema = credentialFree(
+  z
+    .object({
+      ...UserStepsJobSchema.shape,
+      stepId: id,
+      sortOrder: z.number().int().nonnegative(),
+      stepCount: z.number().int().positive(),
+    })
+    .strict(),
+);
+
 export type UserStepsJob = z.infer<typeof UserStepsJobSchema>;
+export type UserStepJob = z.infer<typeof UserStepJobSchema>;
 export type KnowledgeJob = z.infer<typeof KnowledgeJobSchema>;
 
 export const readUserStepsJob = (data: unknown): UserStepsJob => z.object(UserStepsJobSchema.shape).parse(data);
 
 export const readKnowledgeJob = (data: unknown): KnowledgeJob => z.object(KnowledgeJobSchema.shape).parse(data);
+
+export const readUserStepJob = (data: unknown): UserStepJob => z.object(UserStepJobSchema.shape).parse(data);

@@ -1,12 +1,6 @@
 import { z } from 'zod';
 import { QueueService } from '../queue.service';
-import {
-  KnowledgeJobSchema,
-  UserStepsJobSchema,
-  credentialFree,
-} from '../queue-payloads';
-
-const makeQueue = () => ({ add: jest.fn().mockResolvedValue({ id: '1' }) });
+import { KnowledgeJobSchema, UserStepJobSchema, UserStepsJobSchema, credentialFree } from '../queue-payloads';
 
 const userStepsJob = {
   userId: 'u-1',
@@ -17,53 +11,36 @@ const userStepsJob = {
 };
 
 describe('QueueService', () => {
-  let knowledge: ReturnType<typeof makeQueue>;
-  let userSteps: ReturnType<typeof makeQueue>;
+  let jobs: { enqueue: jest.Mock };
   let service: QueueService;
 
   beforeEach(() => {
-    knowledge = makeQueue();
-    userSteps = makeQueue();
-    service = new QueueService(knowledge as any, userSteps as any);
+    jobs = { enqueue: jest.fn().mockResolvedValue({ id: '1' }) };
+    service = new QueueService(jobs as any);
   });
 
-  it('queues a knowledge job with identifiers only and bounded retention of failures', async () => {
+  it('queues a knowledge job with identifiers only', async () => {
     await service.addKnowledgeJob({ resourceId: 'r-1', userId: 'u-1' });
 
-    expect(knowledge.add).toHaveBeenCalledWith(
-      'embed',
-      { resourceId: 'r-1', userId: 'u-1' },
-      expect.objectContaining({
-        removeOnComplete: true,
-        removeOnFail: { age: 604800, count: 500 },
-        attempts: 3,
-      }),
-    );
+    expect(jobs.enqueue).toHaveBeenCalledWith('knowledge.embed', { resourceId: 'r-1', userId: 'u-1' });
   });
 
   it('queues a user steps job with identifiers only', async () => {
     await service.addUserStepsJob(userStepsJob);
 
-    expect(userSteps.add).toHaveBeenCalledWith(
-      'generate-user-steps',
-      userStepsJob,
-      expect.objectContaining({ removeOnFail: { age: 604800, count: 500 }, attempts: 3 }),
-    );
+    expect(jobs.enqueue).toHaveBeenCalledWith('user-steps.generate', userStepsJob);
   });
 
-  it.each(['token', 'accessToken', 'authorization', 'cookie'])(
-    'refuses a user steps job that carries %s',
-    async (key) => {
-      await expect(service.addUserStepsJob({ ...userStepsJob, [key]: 'secret-value' } as any)).rejects.toThrow();
+  it.each(['token', 'accessToken', 'authorization', 'cookie'])('refuses a user steps job that carries %s', async (key) => {
+    await expect(service.addUserStepsJob({ ...userStepsJob, [key]: 'secret-value' } as any)).rejects.toThrow();
 
-      expect(userSteps.add).not.toHaveBeenCalled();
-    },
-  );
+    expect(jobs.enqueue).not.toHaveBeenCalled();
+  });
 
   it('refuses a knowledge job that carries a token', async () => {
     await expect(service.addKnowledgeJob({ resourceId: 'r-1', userId: 'u-1', token: 'jwt' } as any)).rejects.toThrow();
 
-    expect(knowledge.add).not.toHaveBeenCalled();
+    expect(jobs.enqueue).not.toHaveBeenCalled();
   });
 
   it('refuses a job with a missing identifier', async () => {
@@ -75,6 +52,7 @@ describe('QueueService', () => {
 describe('job payload schemas', () => {
   it.each([
     ['UserStepsJobSchema', UserStepsJobSchema],
+    ['UserStepJobSchema', UserStepJobSchema],
     ['KnowledgeJobSchema', KnowledgeJobSchema],
   ])('%s has no field that looks like a credential', (_name, schema) => {
     expect(Object.keys(schema.shape).filter((key) => /token|authorization|secret|password|cookie/i.test(key))).toEqual([]);

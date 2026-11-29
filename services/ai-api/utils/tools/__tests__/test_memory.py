@@ -145,7 +145,7 @@ class TestToolSemanticSearchWithFallback:
             )
 
         warnings = [r for r in caplog.records if r.levelname == "WARNING"]
-        assert any("Cross-lesson memory fallback" in r.message for r in warnings)
+        assert any("Unscoped memory fallback" in r.message for r in warnings)
 
     def test_does_not_log_warning_on_hit(self, fake_memory_manager, caplog):
         fake_memory_manager.retrieve.return_value = [_item("L-1")]

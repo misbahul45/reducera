@@ -1,6 +1,6 @@
 import { Injectable } from "@nestjs/common";
-import { InjectQueue } from "@nestjs/bullmq";
-import { JobsOptions, Queue } from "bullmq";
+import { JOB_NAMES } from "../jobs/job-names";
+import { JobsService } from "../jobs/jobs.service";
 import {
   KnowledgeJob,
   KnowledgeJobSchema,
@@ -8,27 +8,15 @@ import {
   UserStepsJobSchema,
 } from "./queue-payloads";
 
-export const FAILED_JOB_RETENTION = { age: 7 * 24 * 60 * 60, count: 500 };
-
-export const JOB_OPTIONS: JobsOptions = {
-  removeOnComplete: true,
-  removeOnFail: FAILED_JOB_RETENTION,
-  attempts: 3,
-  backoff: { type: "exponential", delay: 5000 },
-};
-
 @Injectable()
 export class QueueService {
-  constructor(
-    @InjectQueue("knowledge") private readonly knowledgeQueue: Queue,
-    @InjectQueue('user-steps') private readonly userStepsQueue:Queue
-  ) {}
+  constructor(private readonly jobs: JobsService) {}
 
   async addKnowledgeJob(data: KnowledgeJob) {
-    await this.knowledgeQueue.add("embed", KnowledgeJobSchema.parse(data), JOB_OPTIONS);
+    await this.jobs.enqueue(JOB_NAMES.knowledgeEmbed, KnowledgeJobSchema.parse(data));
   }
 
   async addUserStepsJob(data: UserStepsJob) {
-    await this.userStepsQueue.add("generate-user-steps", UserStepsJobSchema.parse(data), JOB_OPTIONS);
+    await this.jobs.enqueue(JOB_NAMES.userStepsGenerate, UserStepsJobSchema.parse(data));
   }
 }

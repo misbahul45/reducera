@@ -1,5 +1,5 @@
 import { extendApi } from "@anatine/zod-openapi";
-import { ChatRole, MessageStatus } from "@prisma/client";
+import { ChatMessageStage, ChatRole, MessageStatus } from "@prisma/client";
 import z from "zod";
 import { ChatActionsSchema, ChatCitationsSchema } from "../chat-message-extras";
 import { ATTACHMENTS_PER_MESSAGE } from "../chat-attachments/attachment-rules";
@@ -49,6 +49,7 @@ export const UpdateChatMessageDto = extendApi(
 
 
 export const InternalUpdateChatMessageDto = UpdateChatMessageDto.extend({
+  stage: z.enum(ChatMessageStage).nullable().optional(),
   citations: ChatCitationsSchema.nullable().optional(),
   actions: ChatActionsSchema.nullable().optional(),
 }).strict();

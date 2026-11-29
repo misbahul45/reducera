@@ -1,7 +1,7 @@
 import { createHash } from 'crypto';
 import { Injectable, Logger } from '@nestjs/common';
-import { InjectQueue } from '@nestjs/bullmq';
-import { Queue } from 'bullmq';
+import { JOB_NAMES } from '../../jobs/job-names';
+import { JobsService } from '../../jobs/jobs.service';
 import { PromptStatus } from '@prisma/client';
 import { Actor, PolicyService } from '@/common/authz/policy.service';
 import { AiServiceClient, deriveIdempotencyKey } from '@/common/ai-client/ai-service.client';
@@ -22,7 +22,6 @@ import {
   BENCHMARK_OPTIMIZER,
   BenchmarkPlan,
   BenchmarkTemplate,
-  PROMPT_BENCHMARK_QUEUE,
 } from './benchmark.types';
 
 export const BENCHMARK_CONCURRENCY = 4;
@@ -61,7 +60,7 @@ export class BenchmarkService {
     private readonly policy: PolicyService,
     private readonly registry: PromptRegistryService,
     private readonly ai: AiServiceClient,
-    @InjectQueue(PROMPT_BENCHMARK_QUEUE) private readonly queue: Queue,
+    private readonly jobs: JobsService,
   ) {}
 
   async loadDataset(name: string, expectedDigest?: string): Promise<{ dataset: BenchmarkDataset; digest: string; version: number }> {
@@ -128,7 +127,7 @@ export class BenchmarkService {
       report: null,
     };
     const id = await this.registry.openBenchmarkRun(actor, plan, base.parentVersionId, traceId);
-    await this.queue.add('run', { runId: id }, { jobId: id, attempts: 1, removeOnComplete: true, removeOnFail: { age: 7 * 24 * 60 * 60, count: 50 } });
+    await this.jobs.enqueue(JOB_NAMES.promptBenchmark, { runId: id }, { dedupeId: id });
     return { message: 'Benchmark queued', data: { id, status: plan.status, total, baseline: baseline.label, candidate: candidate.label, identicalArms: identical } };
   }
 

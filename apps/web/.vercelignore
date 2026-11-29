@@ -1,0 +1,8 @@
+node_modules
+.pnpm-store
+.nuxt
+.output
+Dockerfile
+Dockerfile.bak
+.dockerignore
+.env*

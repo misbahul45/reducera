@@ -6,13 +6,19 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
   public readonly client: Redis;
 
   constructor() {
-    this.client = new Redis({
-      host: process.env.REDIS_HOST || 'localhost',
-      port: parseInt(process.env.REDIS_PORT || '6379', 10),
+    const options = {
       lazyConnect: false,
       maxRetriesPerRequest: 2,
       enableReadyCheck: true,
-    });
+    };
+    const url = process.env.REDIS_URL;
+    this.client = url
+      ? new Redis(url, options)
+      : new Redis({
+          host: process.env.REDIS_HOST || 'localhost',
+          port: parseInt(process.env.REDIS_PORT || '6379', 10),
+          ...options,
+        });
 
     this.client.on('error', (err) => {
       console.error('[redis] error:', err.message);

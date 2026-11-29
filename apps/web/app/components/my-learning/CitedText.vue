@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import type { ChatCitation } from '~/interfaces/chats/chatExtras'
 import { renderChatMarkdown } from '~/lib/chat-markdown'
 import { citationIndexFromHref, previewContent, previewPosition } from '~/lib/citation-preview'
@@ -69,6 +69,8 @@ function scheduleClose() {
   cancelClose()
   closeTimer = setTimeout(close, CLOSE_DELAY_MS)
 }
+
+watch(html, close, { flush: 'post' })
 
 function place() {
   if (!open.value || !anchor || !root.value || !card.value) return

@@ -1,0 +1,8 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "regions": ["sin1"],
+  "rewrites": [
+    { "source": "/api/:path*", "destination": "https://reducera-api.vercel.app/api/:path*" },
+    { "source": "/ai/:path*", "destination": "https://reducera-ai.vercel.app/ai/:path*" }
+  ]
+}

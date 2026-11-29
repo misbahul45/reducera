@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:1.6
-FROM python:3.11-slim AS base
+FROM python:3.12-slim AS base
 WORKDIR /app
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
@@ -23,10 +23,6 @@ COPY pyproject.toml uv.lock ./
 
 ENV UV_HTTP_TIMEOUT=600
 
-RUN uv pip install --system --no-cache \
-    "torch==2.9.0+cpu" \
-    --index-url https://download.pytorch.org/whl/cpu
-
 RUN uv export --locked --no-dev --no-emit-project --no-hashes \
     | grep -vE '^nvidia-' > /tmp/runtime-requirements.txt \
     && uv pip install --system --no-cache --no-deps -r /tmp/runtime-requirements.txt
@@ -43,7 +39,7 @@ ENV PYTHONPATH=/app \
 RUN groupadd -r reducera && useradd -r -g reducera -m -d /home/reducera reducera \
     && chown -R reducera:reducera /home/reducera
 
-COPY --from=deps /usr/local/lib/python3.11/site-packages /usr/local/lib/python3.11/site-packages
+COPY --from=deps /usr/local/lib/python3.12/site-packages /usr/local/lib/python3.12/site-packages
 COPY --from=deps /usr/local/bin /usr/local/bin
 
 COPY --chown=reducera:reducera . .

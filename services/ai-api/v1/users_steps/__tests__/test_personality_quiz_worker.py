@@ -4,6 +4,7 @@ from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
 from config.agent_session import mint_session
+from config.task_queue import TaskContext
 from v1.users_steps import workers
 
 USER = "c6c571d7-40ae-4998-9699-4803d04a0c57"
@@ -41,7 +42,7 @@ def _run(payload, result=None, unlock=None):
         patch.object(workers, "write_decision_trace"),
         patch.object(workers, "release_lock", unlock or MagicMock()),
     ):
-        questions = workers.generate_personality_quiz.run(payload)
+        questions = workers.generate_personality_quiz.run(TaskContext(retried=0, max_retries=3), payload)
     return graph, create, questions
 
 
@@ -106,13 +107,10 @@ def test_the_lock_is_freed_when_the_last_attempt_fails_and_kept_while_a_retry_is
 
     for retries, expected_calls in ((0, 0), (task.max_retries, 1)):
         unlock = MagicMock()
-        task.push_request(retries=retries)
-        try:
-            with patch.object(workers, "graph", graph), patch.object(workers, "release_lock", unlock):
-                try:
-                    task.run(_payload())
-                except RuntimeError:
-                    pass
-        finally:
-            task.pop_request()
+        context = TaskContext(retried=retries, max_retries=task.max_retries)
+        with patch.object(workers, "graph", graph), patch.object(workers, "release_lock", unlock):
+            try:
+                task.run(context, _payload())
+            except RuntimeError:
+                pass
         assert unlock.call_count == expected_calls
