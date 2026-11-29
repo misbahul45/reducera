@@ -28,7 +28,7 @@ export function conceptDepths(concepts: readonly LandingConcept[]): Map<string, 
   return memo;
 }
 
-export function constellationLayout(concepts: readonly LandingConcept[], width = 8, laneGap = 0.36): ConstellationLayout {
+export function constellationLayout(concepts: readonly LandingConcept[], width = 8, laneGap = 0.27): ConstellationLayout {
   const depth = conceptDepths(concepts);
   const maxDepth = Math.max(1, ...depth.values());
   const order = new Map(concepts.map((concept, index) => [concept.id, index] as const));

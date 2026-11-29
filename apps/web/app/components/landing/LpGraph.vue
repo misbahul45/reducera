@@ -41,7 +41,7 @@ const summary = computed(() => {
 });
 
 const poster = (() => {
-  const layout = constellationLayout(LANDING_CONCEPTS, 8);
+  const layout = constellationLayout(LANDING_CONCEPTS);
   const states = STORY_FRAMES[0]!.states;
   const at = (id: string) => layout.positions.get(id)!;
   const radius: Record<NodeState, number> = { next: 0.14, recovery: 0.13, mastered: 0.105, available: 0.086, locked: 0.062 };
@@ -77,12 +77,13 @@ function placeCard(focus: ProjectedPoint | undefined) {
     return;
   }
   const margin = 14;
-  const gap = 30;
+  const gap = 46;
   const w = box.offsetWidth;
   const h = box.offsetHeight;
-  const below = focus.y + gap + h < host.clientHeight - margin;
-  const top = below ? focus.y + gap : Math.max(margin, focus.y - gap - h);
-  const left = Math.min(host.clientWidth - w - margin, Math.max(margin, focus.x - 36));
+  const above = focus.y - gap - h > margin + 30;
+  const below = !above;
+  const top = above ? focus.y - gap - h : Math.min(host.clientHeight - h - margin, focus.y + gap);
+  const left = Math.min(host.clientWidth - w - margin, Math.max(margin, focus.x - 40));
   box.style.transform = `translate3d(${Math.round(left)}px, ${Math.round(top)}px, 0)`;
   box.dataset.side = below ? 'below' : 'above';
   notch.value.style.left = `${Math.round(Math.min(w - 22, Math.max(14, focus.x - left - 7)))}px`;

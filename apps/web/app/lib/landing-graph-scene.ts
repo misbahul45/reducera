@@ -60,7 +60,7 @@ export interface GraphScene {
 }
 
 const LAYOUT_WIDTH = 8;
-const NODE_SIZE = 0.075;
+const NODE_SIZE = 0.08;
 const FOV = 30;
 const RING_POOL = 8;
 const PATH_POOL = 10;
@@ -214,10 +214,10 @@ export function createGraphScene(options: GraphSceneOptions): GraphScene {
     const aspect = width / height;
     compact = aspect < 1.3;
     const tan = Math.tan(MathUtils.degToRad(FOV / 2));
-    const visibleWidth = compact ? 4.4 : layout.width + 1.1;
-    const visibleHeight = compact ? 3.2 : layout.height + 0.9;
+    const visibleWidth = compact ? 3.9 : layout.width + 1.1;
+    const visibleHeight = compact ? 2.6 : layout.height + 1.1;
     const distance = Math.max(visibleWidth / 2 / (tan * aspect), visibleHeight / 2 / tan);
-    baseCenter = compact ? -LAYOUT_WIDTH / 2 + 1.9 : 0;
+    baseCenter = compact ? -LAYOUT_WIDTH / 2 + 1.55 : 0;
     center = baseCenter;
     camera.aspect = aspect;
     camera.position.set(baseCenter, 0.35, distance);
@@ -241,7 +241,7 @@ export function createGraphScene(options: GraphSceneOptions): GraphScene {
     if (!dragging) drag = MathUtils.lerp(drag, 0, reducedMotion ? 1 : 1 - Math.exp(-delta * 0.8));
 
     if (compact) {
-      const limit = LAYOUT_WIDTH / 2 - 2.1;
+      const limit = LAYOUT_WIDTH / 2 - 1.55;
       center = MathUtils.clamp(baseCenter - drag * 2.2, -limit, limit);
       camera.position.x = center;
       camera.lookAt(center, 0, 0);

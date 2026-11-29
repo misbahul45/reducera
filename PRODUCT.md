@@ -39,7 +39,8 @@ The next course is chosen by a policy that reads the learner's own mastery and m
 ## Brand Commitments
 
 - Name: ReduCera. Logo: `apps/web/app/components/brand/BrandLogo.vue` (badge with pearl and waves, colors from the theme).
-- App interior is Duolingo-like (chunky depth buttons, rounded cards, lesson path, streak and XP visible). The landing page follows the Khan Academy style (owner request, 2026-11-30).
+- App interior is Duolingo-like (chunky depth buttons, rounded cards, lesson path, streak and XP visible).
+- Landing page (owner brief, 2026-11-30): centered editorial layout, playful educational technology, premium interactive product experience on a solid dark foundation. Every primary section heading is centered, with no subtitles, eyebrows, badges or decorative emphasis in headings. Copy is natural Indonesian without em dashes. Accounting is an example domain, not the platform identity.
 - Sections carry only an h1 or h2: no badges, eyebrows, numbered labels or captions above headings.
 - Voice: plain Indonesian, concrete, no hype.
 

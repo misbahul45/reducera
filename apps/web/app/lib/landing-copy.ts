@@ -53,6 +53,7 @@ export const LANDING_COPY = {
     answer: 1,
     correct: 'Tepat. Perlengkapan bertambah, jadi akun itu yang didebit.',
     wrong: 'Belum tepat. Kas berkurang, jadi Kas dikredit. Yang bertambah adalah Perlengkapan.',
+    idle: 'Pilih satu jawaban untuk melihat umpan baliknya.',
     toMastery: 'Lihat penguasaanmu',
     toNext: 'Lihat langkah berikutnya',
     concept: 'Debit dan Kredit',

@@ -30,8 +30,8 @@ useInView(meter, async () => {
         <div class="home-meter home-meter--lg" data-tone="ok">
           <span class="home-meter__fill" :style="{ width: formatPercent(shown) }" />
           <span class="home-meter__mark" :style="{ left: formatPercent(F.passScore) }" />
+          <span class="home-level__threshold" :style="{ left: formatPercent(F.passScore) }">{{ M.threshold }}</span>
         </div>
-        <p class="home-level__threshold">{{ M.threshold }}</p>
         <ul class="home-level__chips">
           <li v-for="chip in M.chips" :key="chip.label" class="home-status" data-tone="ok"><Icon :name="chip.icon" aria-hidden="true" />{{ chip.label }}</li>
         </ul>

@@ -104,7 +104,7 @@ function restart() {
             </fieldset>
             <div class="home-flow__foot">
               <p class="home-quiz__feedback" :data-tone="answered ? (correct ? 'ok' : 'warn') : 'idle'" aria-live="polite">
-                {{ answered ? (correct ? W.correct : W.wrong) : '' }}
+                {{ answered ? (correct ? W.correct : W.wrong) : W.idle }}
               </p>
               <button v-if="answered" type="button" class="home-btn" @click="go(1)">
                 {{ W.toMastery }}
