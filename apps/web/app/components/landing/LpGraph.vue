@@ -68,25 +68,57 @@ function setBadge(id: string) {
   };
 }
 
-function placeCard(focus: ProjectedPoint | undefined) {
+function placeCard(points: readonly ProjectedPoint[]) {
   const host = stage.value;
   const box = card.value;
-  if (!host || !box || !notch.value) return;
+  const tip = notch.value;
+  const focus = points.find((point) => point.id === frame.value.decision.topicId);
+  if (!host || !box || !tip) return;
   if (!wide || !focus) {
     box.style.transform = '';
+    box.dataset.side = 'flow';
     return;
   }
   const margin = 14;
-  const gap = 46;
+  const gap = 44;
+  const W = host.clientWidth;
+  const H = host.clientHeight;
   const w = box.offsetWidth;
   const h = box.offsetHeight;
-  const above = focus.y - gap - h > margin + 30;
-  const below = !above;
-  const top = above ? focus.y - gap - h : Math.min(host.clientHeight - h - margin, focus.y + gap);
-  const left = Math.min(host.clientWidth - w - margin, Math.max(margin, focus.x - 40));
-  box.style.transform = `translate3d(${Math.round(left)}px, ${Math.round(top)}px, 0)`;
-  box.dataset.side = below ? 'below' : 'above';
-  notch.value.style.left = `${Math.round(Math.min(w - 22, Math.max(14, focus.x - left - 7)))}px`;
+  const left = Math.min(W - w - margin, Math.max(margin, focus.x - 40));
+  const topFloor = left < 130 ? 52 : margin;
+  const overlapsX = (point: ProjectedPoint) => point.x > left - 12 && point.x < left + w + 12;
+  const lowest = points.filter(overlapsX).reduce((max, point) => Math.max(max, point.y), focus.y);
+  const highest = points.filter(overlapsX).reduce((min, point) => Math.min(min, point.y), focus.y);
+  const roomRight = W - (focus.x + 34) - w - margin;
+  let side: 'above' | 'below' | 'right' | 'flow' | null = null;
+  let x = left;
+  let y = 0;
+  if (highest - gap - h >= topFloor) {
+    side = 'above';
+    y = highest - gap - h;
+  } else if (lowest + 30 + h <= H - margin) {
+    side = 'below';
+    y = lowest + 30;
+  } else if (window.innerWidth >= 1024 && roomRight > 0) {
+    side = 'right';
+    x = focus.x + 34;
+    y = Math.min(H - h - margin, Math.max(margin, focus.y - h / 2));
+  }
+  if (!side) {
+    box.style.transform = '';
+    box.dataset.side = 'flow';
+    return;
+  }
+  box.style.transform = `translate3d(${Math.round(x)}px, ${Math.round(y)}px, 0)`;
+  box.dataset.side = side;
+  if (side === 'right') {
+    tip.style.left = '';
+    tip.style.top = `${Math.round(Math.min(h - 22, Math.max(12, focus.y - y - 7)))}px`;
+  } else {
+    tip.style.top = '';
+    tip.style.left = `${Math.round(Math.min(w - 22, Math.max(14, focus.x - x - 7)))}px`;
+  }
 }
 
 function onProject(points: readonly ProjectedPoint[]) {
@@ -102,7 +134,7 @@ function onProject(points: readonly ProjectedPoint[]) {
   badgeEls.forEach((element, id) => {
     if (!seen.has(id)) element.style.opacity = '0';
   });
-  placeCard(points.find((point) => point.id === frame.value.decision.topicId));
+  placeCard(points);
   const tip = tooltip.value;
   if (tip && hovered.value) {
     const point = points.find((item) => item.id === hovered.value);
@@ -143,7 +175,7 @@ onMounted(async () => {
   const media = window.matchMedia('(min-width: 720px)');
   const syncWide = () => {
     wide = media.matches;
-    placeCard(lastPoints.find((point) => point.id === frame.value.decision.topicId));
+    placeCard(lastPoints);
   };
   syncWide();
   media.addEventListener('change', syncWide);
@@ -271,6 +303,7 @@ onBeforeUnmount(() => {
         <span class="home-graph__axis home-graph__axis--end" aria-hidden="true">Lanjutan</span>
         <span class="home-graph__demo">{{ C.graph.demo }}</span>
         <span class="home-graph__hint" aria-hidden="true">{{ C.graph.hint }}</span>
+        <span class="home-graph__hint home-graph__hint--touch" aria-hidden="true">{{ C.graph.hintTouch }}</span>
         <span v-for="badge in badges" :key="badge.id" :ref="setBadge(badge.id)" class="home-graph__badge" :data-state="badge.state" aria-hidden="true">
           <Icon :name="STATE_ICON[badge.state]" />
         </span>

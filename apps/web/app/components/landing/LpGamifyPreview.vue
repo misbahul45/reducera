@@ -10,8 +10,8 @@ const G = C.features.gamification;
   <div class="home-preview home-gamify">
     <div class="home-gamify__row">
       <div>
-        <p class="home-gamify__label">{{ G.masteryLabel }} · {{ G.concept }}</p>
         <p class="home-gamify__big">{{ formatPercent(G.mastery) }}</p>
+        <p class="home-gamify__label">{{ G.masteryLabel }}, {{ G.concept }}</p>
       </div>
       <span class="home-status" data-tone="ok"><Icon name="lucide:badge-check" aria-hidden="true" />{{ G.evidence }}</span>
     </div>

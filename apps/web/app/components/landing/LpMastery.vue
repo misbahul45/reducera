@@ -24,9 +24,9 @@ useInView(meter, async () => {
     <div class="home-container">
       <LpSectionHeading id="mastery-title" :title="M.title" />
       <div ref="meter" class="home-level" data-reveal>
-        <p class="home-level__sample">{{ M.sample }}</p>
-        <p class="home-level__label">{{ M.label }} · {{ M.concept }}</p>
+        <span class="home-tag home-tag--corner">{{ M.sample }}</span>
         <p class="home-level__value">{{ formatPercent(shown) }}</p>
+        <p class="home-level__label">{{ M.label }}, {{ M.concept }}</p>
         <div class="home-meter home-meter--lg" data-tone="ok">
           <span class="home-meter__fill" :style="{ width: formatPercent(shown) }" />
           <span class="home-meter__mark" :style="{ left: formatPercent(F.passScore) }" />
@@ -35,14 +35,14 @@ useInView(meter, async () => {
         <ul class="home-level__chips">
           <li v-for="chip in M.chips" :key="chip.label" class="home-status" data-tone="ok"><Icon :name="chip.icon" aria-hidden="true" />{{ chip.label }}</li>
         </ul>
+        <ul class="home-ledger">
+          <li v-for="item in M.compare" :key="item.id" class="home-ledger__row" :data-positive="item.positive">
+            <span class="home-ledger__icon" aria-hidden="true"><Icon :name="item.icon" /></span>
+            <span class="home-ledger__action">{{ item.title }}</span>
+            <span class="home-ledger__result">{{ item.result }}</span>
+          </li>
+        </ul>
       </div>
-      <ul class="home-compare">
-        <li v-for="item in M.compare" :key="item.id" class="home-compare__item" :data-positive="item.positive" data-reveal>
-          <span class="home-compare__icon" aria-hidden="true"><Icon :name="item.icon" /></span>
-          <strong>{{ item.title }}</strong>
-          <span class="home-compare__result">{{ item.result }}</span>
-        </li>
-      </ul>
     </div>
   </section>
 </template>

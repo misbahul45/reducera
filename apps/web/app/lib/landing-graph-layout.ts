@@ -57,7 +57,7 @@ export function constellationLayout(concepts: readonly LandingConcept[], width =
       positions.set(concept.id, {
         x: (d / maxDepth - 0.5) * width,
         y: -y,
-        z: -(concept.level - 1) * 0.42 + (index % 2 === 0 ? 0.16 : -0.16),
+        z: -(concept.level - 1) * 0.85 + (index % 2 === 0 ? 0.2 : -0.2),
       });
       rank.set(concept.id, d / maxDepth);
     });

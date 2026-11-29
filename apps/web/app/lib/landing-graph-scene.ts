@@ -6,6 +6,7 @@ import {
   CylinderGeometry,
   DataTexture,
   DirectionalLight,
+  Fog,
   Group,
   InstancedMesh,
   LineBasicMaterial,
@@ -104,7 +105,9 @@ export function createGraphScene(options: GraphSceneOptions): GraphScene {
   const field = new Group();
   scene.add(field);
 
-  const layout = constellationLayout(concepts, LAYOUT_WIDTH);
+  const wideLayout = constellationLayout(concepts, LAYOUT_WIDTH, 0.27);
+  const tallLayout = constellationLayout(concepts, LAYOUT_WIDTH, 0.5);
+  let layout = wideLayout;
   const ids = concepts.map((concept) => concept.id);
   const positions = new Map([...layout.positions].map(([id, point]) => [id, new Vector3(point.x, point.y, point.z)] as const));
   const edges = prerequisiteEdges(concepts).sort((a, b) => layout.rank.get(a.to)! - layout.rank.get(b.to)!);
@@ -117,11 +120,13 @@ export function createGraphScene(options: GraphSceneOptions): GraphScene {
   field.add(nodes);
 
   const edgeVertices = new Float32Array(edges.length * 6);
-  edges.forEach((edge, index) => {
-    const a = positions.get(edge.from)!;
-    const b = positions.get(edge.to)!;
-    edgeVertices.set([a.x, a.y, a.z, b.x, b.y, b.z], index * 6);
-  });
+  const writeEdges = () =>
+    edges.forEach((edge, index) => {
+      const a = positions.get(edge.from)!;
+      const b = positions.get(edge.to)!;
+      edgeVertices.set([a.x, a.y, a.z, b.x, b.y, b.z], index * 6);
+    });
+  writeEdges();
   const edgeGeometry = new BufferGeometry();
   edgeGeometry.setAttribute('position', new BufferAttribute(edgeVertices, 3));
   const edgeMaterial = new LineBasicMaterial({ color: 0x3a4469, transparent: true, opacity: 0.75 });
@@ -155,7 +160,7 @@ export function createGraphScene(options: GraphSceneOptions): GraphScene {
   let pulse = 0;
   let width = 1;
   let height = 1;
-  let compact = false;
+  let portrait = false;
   let frame = 0;
   let running = false;
   let last = 0;
@@ -164,6 +169,7 @@ export function createGraphScene(options: GraphSceneOptions): GraphScene {
   let dragging = false;
   let center = 0;
   let baseCenter = 0;
+  let boost = 1;
   const pointer = { x: 0, y: 0 };
   const smooth = { x: 0, y: 0 };
 
@@ -212,17 +218,30 @@ export function createGraphScene(options: GraphSceneOptions): GraphScene {
 
   function frameCamera() {
     const aspect = width / height;
-    compact = aspect < 1.3;
+    portrait = aspect < 1.3;
+    boost = portrait ? 1.4 : 1;
+    const nextLayout = portrait ? tallLayout : wideLayout;
+    if (nextLayout !== layout) {
+      layout = nextLayout;
+      positions.forEach((vector, id) => {
+        const point = layout.positions.get(id)!;
+        vector.set(point.x, point.y, point.z);
+      });
+      writeEdges();
+      edgeGeometry.getAttribute('position').needsUpdate = true;
+      placePaths();
+    }
     const tan = Math.tan(MathUtils.degToRad(FOV / 2));
-    const visibleWidth = compact ? 3.9 : layout.width + 1.1;
-    const visibleHeight = compact ? 2.6 : layout.height + 1.1;
+    const visibleWidth = portrait ? layout.height + 0.8 : layout.width + 1.6;
+    const visibleHeight = portrait ? layout.width + 2.6 : layout.height + 1.4;
     const distance = Math.max(visibleWidth / 2 / (tan * aspect), visibleHeight / 2 / tan);
-    baseCenter = compact ? -LAYOUT_WIDTH / 2 + 1.55 : 0;
+    baseCenter = portrait ? 0 : (positions.get(focusId)?.x ?? 0) * 0.2;
     center = baseCenter;
     camera.aspect = aspect;
-    camera.position.set(baseCenter, 0.35, distance);
-    camera.lookAt(baseCenter, 0, 0);
+    camera.position.set(center, portrait ? 0.3 : 0.35, distance);
+    camera.lookAt(center, portrait ? 0.3 : 0, 0);
     camera.updateProjectionMatrix();
+    scene.fog = new Fog(0x171b30, distance - 0.6, distance + 4.5);
   }
 
   function step(delta: number) {
@@ -240,20 +259,16 @@ export function createGraphScene(options: GraphSceneOptions): GraphScene {
     smooth.y = MathUtils.lerp(smooth.y, pointer.y, follow);
     if (!dragging) drag = MathUtils.lerp(drag, 0, reducedMotion ? 1 : 1 - Math.exp(-delta * 0.8));
 
-    if (compact) {
-      const limit = LAYOUT_WIDTH / 2 - 1.55;
-      center = MathUtils.clamp(baseCenter - drag * 2.2, -limit, limit);
-      camera.position.x = center;
-      camera.lookAt(center, 0, 0);
-      field.rotation.set(0.06, 0, 0);
-    } else {
-      const idle = reducedMotion ? 0 : Math.sin(clock * 0.3) * 0.07;
-      field.rotation.set(0.1 + smooth.y * 0.06, idle + drag + smooth.x * 0.1, 0);
-    }
+    const turnRate = reducedMotion ? 1 : 1 - Math.exp(-delta * 2.4);
+    center = MathUtils.lerp(center, baseCenter, turnRate);
+    camera.position.x = center;
+    camera.lookAt(center, portrait ? 0.3 : 0, 0);
+    const idle = reducedMotion ? 0 : Math.sin(clock * 0.3) * 0.09;
+    field.rotation.set((portrait ? 0.05 : 0.16) + smooth.y * 0.1, idle + drag + smooth.x * 0.16, portrait ? -Math.PI / 2 : 0);
 
     ids.forEach((id, index) => {
       const appear = MathUtils.clamp((assembly * 1.3 - layout.rank.get(id)!) / 0.3, 0, 1);
-      const size = NODE_SIZE * current.get(id)!.scale * (appear === 0 ? 0 : easeBack(appear));
+      const size = NODE_SIZE * boost * current.get(id)!.scale * (appear === 0 ? 0 : easeBack(appear));
       scaleVector.setScalar(Math.max(size, 1e-5));
       matrix.compose(positions.get(id)!, identity, scaleVector);
       nodes.setMatrixAt(index, matrix);
@@ -268,7 +283,7 @@ export function createGraphScene(options: GraphSceneOptions): GraphScene {
 
     field.updateMatrixWorld();
     const billboard = field.quaternion.clone().invert().multiply(camera.quaternion);
-    const focusScale = NODE_SIZE * (current.get(focusId)?.scale ?? 1);
+    const focusScale = NODE_SIZE * boost * (current.get(focusId)?.scale ?? 1);
     focusRing.position.copy(positions.get(focusId)!);
     focusRing.quaternion.copy(billboard);
     focusRing.scale.setScalar(focusScale * (1.6 + pulse * 1.1));
@@ -278,7 +293,7 @@ export function createGraphScene(options: GraphSceneOptions): GraphScene {
     ringPool.forEach((mesh) => {
       if (!mesh.visible) return;
       mesh.quaternion.copy(billboard);
-      mesh.scale.setScalar(NODE_SIZE * SCALE.available * 1.55);
+      mesh.scale.setScalar(NODE_SIZE * boost * SCALE.available * 1.55);
       (mesh.material as MeshBasicMaterial).opacity = 0.95 * lateFade;
     });
 
@@ -314,6 +329,8 @@ export function createGraphScene(options: GraphSceneOptions): GraphScene {
     setFrame(nextStates, nextFocus) {
       states = nextStates;
       focusId = positions.has(nextFocus) ? nextFocus : ids[0]!;
+      baseCenter = portrait ? 0 : positions.get(focusId)!.x * 0.2;
+      if (reducedMotion) center = baseCenter;
       retarget(reducedMotion);
       placePaths();
       renderOnce();
@@ -343,7 +360,7 @@ export function createGraphScene(options: GraphSceneOptions): GraphScene {
     },
     dragBy(dx) {
       dragging = true;
-      drag = MathUtils.clamp(drag + (dx / Math.max(width, 1)) * (compact ? 1.6 : 1.2), -0.9, 0.9);
+      drag = MathUtils.clamp(drag + (dx / Math.max(width, 1)) * 1.4, -0.9, 0.9);
       renderOnce();
     },
     release() {

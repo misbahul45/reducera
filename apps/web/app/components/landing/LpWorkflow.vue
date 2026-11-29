@@ -114,7 +114,7 @@ function restart() {
           </div>
 
           <div v-else-if="step === 1" data-stage class="home-flow__stage">
-            <p class="home-flow__sample">{{ W.sample }}<template v-if="!answered"> · {{ W.assumeCorrect }}</template></p>
+            <span class="home-tag home-tag--corner">{{ W.sample }}</span>
             <p class="home-flow__concept">{{ W.concept }}</p>
             <div class="home-mastery">
               <div class="home-mastery__figure">
@@ -142,7 +142,7 @@ function restart() {
               </span>
             </div>
             <div class="home-flow__foot">
-              <p class="home-flow__rule">{{ W.rule }}</p>
+              <p class="home-flow__rule">{{ W.rule }}<template v-if="!answered"> {{ W.assumeCorrect }}</template></p>
               <button type="button" class="home-btn" @click="go(2)">
                 {{ W.toNext }}
                 <Icon name="lucide:arrow-right" aria-hidden="true" />
@@ -151,8 +151,7 @@ function restart() {
           </div>
 
           <div v-else data-stage class="home-flow__stage">
-            <p class="home-flow__sample">{{ W.sample }}<template v-if="!answered"> · {{ W.assumeCorrect }}</template></p>
-            <p class="home-flow__caption">{{ W.recommendation }}</p>
+            <span class="home-tag home-tag--corner">{{ W.sample }}</span>
             <p class="home-flow__decision" :data-kind="outcome.decision.rationaleKind">{{ recommendation }}</p>
             <ol class="home-chain">
               <li v-for="node in chain" :key="node.id" :data-state="node.state">
@@ -167,7 +166,7 @@ function restart() {
               </li>
             </ol>
             <div class="home-flow__foot">
-              <span />
+              <p class="home-flow__rule">{{ answered ? '' : W.assumeCorrect }}</p>
               <button type="button" class="home-btn home-btn--ghost" @click="restart">
                 <Icon name="lucide:rotate-ccw" aria-hidden="true" />
                 {{ W.restart }}

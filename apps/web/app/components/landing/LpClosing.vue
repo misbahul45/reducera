@@ -35,8 +35,8 @@ onBeforeUnmount(() => tweens.forEach((tween) => tween.kill()));
       </div>
     </div>
     <svg ref="scene" class="home-closing__scene" viewBox="0 0 1200 260" preserveAspectRatio="xMidYMax meet" aria-hidden="true" focusable="false">
-      <path d="M0 260v-46c200-40 400-56 600-56s400 16 600 56v46Z" fill="#171B30" />
-      <path d="M0 260v-20c200-26 400-38 600-38s400 12 600 38v20Z" fill="#1E2440" />
+      <path d="M-700 260V230C-100 176 300 158 600 158S1300 176 1900 230V260Z" fill="#171B30" />
+      <path d="M-700 260V250C-100 214 300 202 600 202S1300 214 1900 250V260Z" fill="#1E2440" />
       <g data-float>
         <circle cx="190" cy="150" r="46" fill="#4563FF" />
         <path d="M138 160c34 12 72 12 106-4" stroke="#93D2FF" stroke-width="7" fill="none" stroke-linecap="round" />

@@ -9,7 +9,7 @@ const user = useState('user');
 <template>
   <section class="home-hero" aria-labelledby="hero-title">
     <div class="home-container home-hero__inner">
-      <h1 id="hero-title" class="home-hero__title">{{ C.hero.title }} <span class="home-hero__accent">{{ C.hero.accent }}</span></h1>
+      <h1 id="hero-title" class="home-hero__title">{{ C.hero.title }} <span class="home-hero__accent">{{ C.hero.accent }}<span class="home-stop">.</span></span></h1>
       <div class="home-hero__actions">
         <NuxtLink :to="user ? SIGNED_IN_HOME : '/register'" class="home-btn home-btn--lg">
           {{ C.hero.primary }}

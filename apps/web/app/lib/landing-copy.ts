@@ -21,7 +21,7 @@ export const LANDING_COPY = {
   auth: { signIn: 'Masuk', signUp: 'Daftar gratis', openApp: 'Buka aplikasi', menu: 'Menu', close: 'Tutup menu' },
   hero: {
     title: 'Belajar yang tahu langkahmu',
-    accent: 'berikutnya.',
+    accent: 'berikutnya',
     primary: 'Mulai belajar gratis',
     secondary: 'Jadi kreator',
   },
@@ -29,6 +29,7 @@ export const LANDING_COPY = {
     label: `Peta ${F.concepts} konsep akuntansi beserta prasyaratnya. Konsep dasar di kiri, konsep lanjutan di kanan.`,
     demo: 'Data contoh',
     hint: 'Seret untuk menjelajah',
+    hintTouch: 'Ketuk node untuk melihat namanya',
     scenariosLabel: 'Pilih keadaan pembelajar contoh',
     scenarios: ['Ada miskonsepsi', 'Sudah pulih', 'Terus maju'],
     legend: [
@@ -63,7 +64,6 @@ export const LANDING_COPY = {
     rule: `Lulus bila penguasaan ${percent(F.passScore)} dengan sedikitnya ${F.passEvidence} bukti.`,
     passed: 'Lulus',
     notPassed: 'Belum lulus',
-    recommendation: 'Rekomendasi belajar',
     assumeCorrect: 'Menampilkan hasil bila jawabanmu benar.',
     restart: 'Coba soal lagi',
   },

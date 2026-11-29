@@ -1,0 +1,714 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-11-29T18:55:58+00:00",
+  "title": "Design System: ReduCera Landing",
+  "extensions": {
+    "scope": "Landing page only (.home-shell under the landing layout). The app interior uses database-driven Duolingo-like themes (main.css, play.css, theme JSON) and is outside this system.",
+    "colorMeta": {
+      "night-foundation": {
+        "role": "neutral",
+        "displayName": "Night Foundation",
+        "canonical": "#101222",
+        "tonalRamp": [
+          "#090b12",
+          "#21232e",
+          "#3c3f4d",
+          "#595c6f",
+          "#7b7f93",
+          "#a0a3b5",
+          "#c7cad8",
+          "#ebeefa"
+        ]
+      },
+      "night-alt": {
+        "role": "neutral",
+        "displayName": "Night Alt",
+        "canonical": "#0d0f1d",
+        "tonalRamp": [
+          "#090b11",
+          "#22232d",
+          "#3c3f4c",
+          "#595d6d",
+          "#7c7f91",
+          "#a0a4b3",
+          "#c7cad7",
+          "#eceef8"
+        ]
+      },
+      "night-deep": {
+        "role": "neutral",
+        "displayName": "Night Deep",
+        "canonical": "#0b0d19",
+        "tonalRamp": [
+          "#0a0b10",
+          "#22232c",
+          "#3d3f4a",
+          "#5a5d6b",
+          "#7c7f8f",
+          "#a1a4b1",
+          "#c7cad5",
+          "#eceef7"
+        ]
+      },
+      "surface-indigo": {
+        "role": "neutral",
+        "displayName": "Indigo Surface",
+        "canonical": "#171b30",
+        "tonalRamp": [
+          "#090a14",
+          "#202331",
+          "#3a3f51",
+          "#575c73",
+          "#797f98",
+          "#9ea4b9",
+          "#c5cadc",
+          "#eaeefd"
+        ]
+      },
+      "surface-raised": {
+        "role": "neutral",
+        "displayName": "Raised Indigo",
+        "canonical": "#1e2440",
+        "tonalRamp": [
+          "#080a16",
+          "#1f2334",
+          "#393e56",
+          "#545c79",
+          "#767f9e",
+          "#9ca3bf",
+          "#c3cae1",
+          "#e8eeff"
+        ]
+      },
+      "surface-hover": {
+        "role": "neutral",
+        "displayName": "Hover Indigo",
+        "canonical": "#252c4b",
+        "tonalRamp": [
+          "#070a17",
+          "#1e2336",
+          "#383e57",
+          "#545c7b",
+          "#757fa1",
+          "#9ba3c1",
+          "#c2cae3",
+          "#e8eeff"
+        ]
+      },
+      "line": {
+        "role": "neutral",
+        "displayName": "Hairline",
+        "canonical": "#2b3450",
+        "tonalRamp": [
+          "#070b16",
+          "#1e2334",
+          "#373f55",
+          "#535d79",
+          "#757f9e",
+          "#9aa4bf",
+          "#c2cae0",
+          "#e8eeff"
+        ]
+      },
+      "line-soft": {
+        "role": "neutral",
+        "displayName": "Soft Hairline",
+        "canonical": "#222943",
+        "tonalRamp": [
+          "#080a15",
+          "#1f2333",
+          "#383f54",
+          "#545c77",
+          "#767f9c",
+          "#9ca4bd",
+          "#c3cadf",
+          "#e8eeff"
+        ]
+      },
+      "line-strong": {
+        "role": "neutral",
+        "displayName": "Strong Hairline",
+        "canonical": "#3a4468",
+        "tonalRamp": [
+          "#070a18",
+          "#1d2337",
+          "#363e5a",
+          "#525c7e",
+          "#737fa4",
+          "#99a3c4",
+          "#c1cae5",
+          "#e7eeff"
+        ]
+      },
+      "ink": {
+        "role": "neutral",
+        "displayName": "Ink",
+        "canonical": "#f7f8fc",
+        "tonalRamp": [
+          "#0b0b0c",
+          "#232426",
+          "#3f4042",
+          "#5d5d60",
+          "#7f8083",
+          "#a4a4a7",
+          "#cacacd",
+          "#eeeef0"
+        ]
+      },
+      "body": {
+        "role": "neutral",
+        "displayName": "Body",
+        "canonical": "#c1c7d8",
+        "tonalRamp": [
+          "#090b10",
+          "#21242c",
+          "#3c3f4a",
+          "#595d6b",
+          "#7b808f",
+          "#a0a4b1",
+          "#c6cad5",
+          "#ebeef7"
+        ]
+      },
+      "muted": {
+        "role": "neutral",
+        "displayName": "Muted",
+        "canonical": "#949db6",
+        "tonalRamp": [
+          "#080b13",
+          "#1f2430",
+          "#393f50",
+          "#565d72",
+          "#788096",
+          "#9da4b8",
+          "#c4cadb",
+          "#e9eefc"
+        ]
+      },
+      "on-color": {
+        "role": "neutral",
+        "displayName": "On-color",
+        "canonical": "#101222",
+        "tonalRamp": [
+          "#090b12",
+          "#21232e",
+          "#3c3f4d",
+          "#595c6f",
+          "#7b7f93",
+          "#a0a3b5",
+          "#c7cad8",
+          "#ebeefa"
+        ]
+      },
+      "brand-blue": {
+        "role": "primary",
+        "displayName": "Signal Blue",
+        "canonical": "#4563ff",
+        "tonalRamp": [
+          "#04003a",
+          "#0d1069",
+          "#1e2c9c",
+          "#3248d2",
+          "#4e6fff",
+          "#779bff",
+          "#a4c5ff",
+          "#cfecff"
+        ]
+      },
+      "brand-blue-hover": {
+        "role": "primary",
+        "displayName": "Pressed Signal Blue",
+        "canonical": "#3155ff",
+        "tonalRamp": [
+          "#03003e",
+          "#080b6f",
+          "#1629a4",
+          "#2745dc",
+          "#426dff",
+          "#6d9bff",
+          "#9cc6ff",
+          "#c9ecff"
+        ]
+      },
+      "brand-blue-light": {
+        "role": "primary",
+        "displayName": "Starlight Blue",
+        "canonical": "#9fb0ff",
+        "tonalRamp": [
+          "#060722",
+          "#1a1f46",
+          "#323a6e",
+          "#4c5898",
+          "#6d7bc0",
+          "#93a1dd",
+          "#bcc8fb",
+          "#e2edff"
+        ]
+      },
+      "mastered-green": {
+        "role": "secondary",
+        "displayName": "Mastery Green",
+        "canonical": "#65d900",
+        "tonalRamp": [
+          "#001300",
+          "#003100",
+          "#005200",
+          "#007500",
+          "#2c9b00",
+          "#68be3a",
+          "#9be17d",
+          "#caffb3"
+        ]
+      },
+      "mastered-green-text": {
+        "role": "secondary",
+        "displayName": "Mastery Green Text",
+        "canonical": "#8bea3c",
+        "tonalRamp": [
+          "#001200",
+          "#002f00",
+          "#075000",
+          "#1e7200",
+          "#439800",
+          "#74bb3f",
+          "#a4de7f",
+          "#d0ffb5"
+        ]
+      },
+      "misconception-coral": {
+        "role": "secondary",
+        "displayName": "Misconception Coral",
+        "canonical": "#ff8054",
+        "tonalRamp": [
+          "#240000",
+          "#4a0500",
+          "#741c00",
+          "#a03502",
+          "#ca5930",
+          "#e98665",
+          "#ffb397",
+          "#ffddc6"
+        ]
+      },
+      "misconception-coral-text": {
+        "role": "secondary",
+        "displayName": "Misconception Coral Text",
+        "canonical": "#ff9e7a",
+        "tonalRamp": [
+          "#1f0100",
+          "#421200",
+          "#692a10",
+          "#924324",
+          "#ba6646",
+          "#da8f74",
+          "#f9baa3",
+          "#ffe2cf"
+        ]
+      },
+      "available-sky": {
+        "role": "secondary",
+        "displayName": "Available Sky",
+        "canonical": "#93d2ff",
+        "tonalRamp": [
+          "#000d1c",
+          "#02273d",
+          "#164461",
+          "#2c6387",
+          "#4e87ae",
+          "#7cabcd",
+          "#aad0ed",
+          "#d5f3ff"
+        ]
+      },
+      "available-ring": {
+        "role": "secondary",
+        "displayName": "Periwinkle Ring",
+        "canonical": "#7f95ff",
+        "tonalRamp": [
+          "#05042b",
+          "#161c53",
+          "#2c377e",
+          "#4553ad",
+          "#6477d7",
+          "#8b9ff2",
+          "#b5c7ff",
+          "#ddecff"
+        ]
+      },
+      "locked-slate": {
+        "role": "secondary",
+        "displayName": "Locked Slate",
+        "canonical": "#3b4566",
+        "tonalRamp": [
+          "#070a17",
+          "#1d2336",
+          "#373f58",
+          "#525c7c",
+          "#747fa1",
+          "#9aa4c2",
+          "#c1cae3",
+          "#e7eeff"
+        ]
+      },
+      "sunshine": {
+        "role": "tertiary",
+        "displayName": "Sunshine",
+        "canonical": "#ffc83d",
+        "tonalRamp": [
+          "#190600",
+          "#391d00",
+          "#5c3700",
+          "#815400",
+          "#a77700",
+          "#c79e3b",
+          "#e8c67d",
+          "#ffecb3"
+        ]
+      },
+      "candy-pink": {
+        "role": "tertiary",
+        "displayName": "Candy Pink",
+        "canonical": "#f39acb",
+        "tonalRamp": [
+          "#1b0110",
+          "#3d112c",
+          "#61284a",
+          "#89416b",
+          "#b0628e",
+          "#d08cb1",
+          "#f0b7d5",
+          "#ffdff7"
+        ]
+      },
+      "brand-blue-soft": {
+        "role": "primary",
+        "displayName": "Blue Haze",
+        "canonical": "rgb(69 99 255 / 0.18)",
+        "tonalRamp": [
+          "#04003a",
+          "#0d1069",
+          "#1e2c9c",
+          "#3248d2",
+          "#4e6fff",
+          "#779bff",
+          "#a4c5ff",
+          "#cfecff"
+        ]
+      },
+      "mastered-green-soft": {
+        "role": "secondary",
+        "displayName": "Mastery Green Soft",
+        "canonical": "rgb(101 217 0 / 0.14)",
+        "tonalRamp": [
+          "#001300",
+          "#003100",
+          "#005200",
+          "#007500",
+          "#2c9b00",
+          "#68be3a",
+          "#9be17d",
+          "#caffb3"
+        ]
+      },
+      "misconception-coral-soft": {
+        "role": "secondary",
+        "displayName": "Misconception Coral Soft",
+        "canonical": "rgb(255 128 84 / 0.15)",
+        "tonalRamp": [
+          "#240000",
+          "#4a0500",
+          "#741c00",
+          "#a03502",
+          "#ca5930",
+          "#e98665",
+          "#ffb397",
+          "#ffddc6"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "display": {
+        "displayName": "Display",
+        "purpose": "Hero H1 only; the last word in Starlight Blue."
+      },
+      "headline": {
+        "displayName": "Headline",
+        "purpose": "Centered section H2s, ending with a period; no subtitles or eyebrows."
+      },
+      "numeral": {
+        "displayName": "Numeral",
+        "purpose": "Mastery percentages, XP and level figures in tabular figures."
+      },
+      "title": {
+        "displayName": "Title",
+        "purpose": "H3 inside feature panels."
+      },
+      "card-title": {
+        "displayName": "Card Title",
+        "purpose": "Audience and product card titles."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "Running copy at line-height 1.6."
+      },
+      "label": {
+        "displayName": "Label",
+        "purpose": "Nav, switches, legend, chips, meter labels; sentence case."
+      },
+      "tag": {
+        "displayName": "Tag",
+        "purpose": "Demo tags, axis labels, table headers."
+      }
+    },
+    "fonts": [
+      {
+        "family": "Plus Jakarta Sans",
+        "source": "self-hosted /fonts/plus-jakarta-sans/*.woff2 (latin, latin-ext), variable 200-800, font-display swap, latin preloaded"
+      }
+    ],
+    "shadows": [
+      {
+        "name": "ambient-float",
+        "value": "0 24px 48px -28px rgb(0 0 0 / 0.85)",
+        "purpose": "Recommendation card and feature previews; only elements that float over another surface."
+      }
+    ],
+    "motion": [
+      {
+        "name": "gsap-default",
+        "value": "power3.out, 0.45s",
+        "purpose": "Global GSAP defaults (landing-motion.ts)."
+      },
+      {
+        "name": "reveal-below-fold",
+        "value": "autoAlpha 0 to 1, y 18px to 0, 0.45s power2.out, stagger 0.06s, once at top 92%",
+        "purpose": "Entrances only for blocks that start below the fold."
+      },
+      {
+        "name": "graph-assembly",
+        "value": "2.2s power2.out, once",
+        "purpose": "Constellation builds on first view."
+      },
+      {
+        "name": "focus-pulse",
+        "value": "1.8s sine.out, repeat",
+        "purpose": "Ring around the focus node."
+      },
+      {
+        "name": "scenario-cycle",
+        "value": "auto-advance every 5s",
+        "purpose": "Constellation scenario rotation."
+      },
+      {
+        "name": "card-swap",
+        "value": "0.45s expo.out, stagger 0.05s",
+        "purpose": "Recommendation card content change."
+      },
+      {
+        "name": "panel-height",
+        "value": "0.25s power2.out",
+        "purpose": "Feature tabs and FAQ accordion height."
+      },
+      {
+        "name": "cycle-traveler",
+        "value": "9s linear, in view",
+        "purpose": "Dot traveling the creator cycle."
+      },
+      {
+        "name": "ease-out-expo-css",
+        "value": "cubic-bezier(0.22, 1, 0.36, 1)",
+        "purpose": "CSS transforms: card lift, arrow nudge, meter fill."
+      },
+      {
+        "name": "state-transition",
+        "value": "150-200ms ease-out",
+        "purpose": "Hover and selection colors."
+      },
+      {
+        "name": "reduced-motion",
+        "value": "prefers-reduced-motion: reduce",
+        "purpose": "No GSAP reveals, settled graph without assembly, pulse or cycle; CSS transitions 0.01ms; no hover lift or press nudge; instant anchor scroll."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "mobile-max",
+        "value": "640px"
+      },
+      {
+        "name": "tablet",
+        "value": "720px"
+      },
+      {
+        "name": "cycle-wide",
+        "value": "900px"
+      },
+      {
+        "name": "desktop",
+        "value": "1024px"
+      }
+    ],
+    "sceneStateScale": {
+      "next": 1.9,
+      "recovery": 1.75,
+      "mastered": 1.4,
+      "available": 1.15,
+      "locked": 0.82,
+      "hoverBoost": 1.3,
+      "fog": "#171b30"
+    }
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "Signal Blue call to action with trailing arrow; 52px large variant in the hero and closing.",
+      "html": "<button class=\"ds-btn-primary\">Mulai belajar gratis <svg width=\"18\" height=\"18\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M5 12h14\"/><path d=\"m12 5 7 7-7 7\"/></svg></button>",
+      "css": ".ds-btn-primary{display:inline-flex;align-items:center;gap:8px;min-height:52px;padding:0 26px;border:1.5px solid transparent;border-radius:12px;background:#4563ff;color:#fff;font-family:\"Plus Jakarta Sans\",system-ui,sans-serif;font-size:1rem;font-weight:700;line-height:1;cursor:pointer;transition:background-color 150ms ease-out,transform 150ms ease-out}.ds-btn-primary:hover{background:#3155ff}.ds-btn-primary:active{transform:translateY(1px)}.ds-btn-primary:focus-visible{outline:3px solid #9fb0ff;outline-offset:3px}"
+    },
+    {
+      "name": "Ghost Button",
+      "kind": "button",
+      "refersTo": "button-ghost",
+      "description": "Secondary route (creator path) beside the primary button.",
+      "html": "<button class=\"ds-btn-ghost\">Jadi kreator</button>",
+      "css": ".ds-btn-ghost{display:inline-flex;align-items:center;min-height:52px;padding:0 26px;border:1.5px solid #3a4468;border-radius:12px;background:transparent;color:#f7f8fc;font-family:\"Plus Jakarta Sans\",system-ui,sans-serif;font-size:1rem;font-weight:700;line-height:1;cursor:pointer;transition:background-color 150ms ease-out,border-color 150ms ease-out}.ds-btn-ghost:hover{border-color:#9fb0ff;background:#171b30}.ds-btn-ghost:focus-visible{outline:3px solid #9fb0ff;outline-offset:3px}"
+    },
+    {
+      "name": "Pill Segmented Switch",
+      "kind": "custom",
+      "refersTo": "switch-option",
+      "description": "Scenario switch and feature tabs: pill track, Signal Blue selected option.",
+      "html": "<div class=\"ds-switch\" role=\"group\"><button class=\"ds-switch__opt\" aria-pressed=\"true\">Miskonsepsi</button><button class=\"ds-switch__opt\" aria-pressed=\"false\">Pulih</button><button class=\"ds-switch__opt\" aria-pressed=\"false\">Lanjut</button></div>",
+      "css": ".ds-switch{display:inline-flex;gap:4px;padding:4px;border:1px solid #222943;border-radius:999px;background:#171b30}.ds-switch__opt{min-height:44px;padding:0 18px;border:0;border-radius:999px;background:transparent;color:#c1c7d8;font-family:\"Plus Jakarta Sans\",system-ui,sans-serif;font-size:.875rem;font-weight:600;cursor:pointer;transition:background-color 180ms ease-out,color 180ms ease-out}.ds-switch__opt:hover{color:#f7f8fc}.ds-switch__opt[aria-pressed=\"true\"]{background:#4563ff;color:#fff}.ds-switch__opt:focus-visible{outline:3px solid #9fb0ff;outline-offset:3px}"
+    },
+    {
+      "name": "Status Chip",
+      "kind": "chip",
+      "refersTo": "status-chip-ok",
+      "description": "Icon plus text verdict pill; ok in green, warn in coral.",
+      "html": "<span class=\"ds-status\" data-tone=\"ok\"><svg width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M20 6 9 17l-5-5\"/></svg>Konsep dikuasai</span> <span class=\"ds-status\" data-tone=\"warn\"><svg width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3\"/><path d=\"M12 9v4\"/><path d=\"M12 17h.01\"/></svg>Miskonsepsi aktif</span>",
+      "css": ".ds-status{display:inline-flex;align-items:center;gap:6px;padding:6px 12px;border-radius:999px;font-family:\"Plus Jakarta Sans\",system-ui,sans-serif;font-size:.875rem;font-weight:600}.ds-status[data-tone=\"ok\"]{background:rgb(101 217 0 / .14);color:#8bea3c}.ds-status[data-tone=\"warn\"]{background:rgb(255 128 84 / .15);color:#ff9e7a}"
+    },
+    {
+      "name": "Action Chip",
+      "kind": "chip",
+      "refersTo": "action-chip",
+      "description": "Toggle chip in product previews (show source, save note).",
+      "html": "<button class=\"ds-chip\" aria-pressed=\"false\">Lihat sumber</button> <button class=\"ds-chip\" aria-pressed=\"true\">Tersimpan</button>",
+      "css": ".ds-chip{display:inline-flex;align-items:center;gap:6px;min-height:36px;padding:0 12px;border:1px solid #2b3450;border-radius:999px;background:transparent;color:#c1c7d8;font-family:\"Plus Jakarta Sans\",system-ui,sans-serif;font-size:.8125rem;font-weight:600;cursor:pointer;transition:border-color 150ms ease-out,background-color 150ms ease-out,color 150ms ease-out}.ds-chip:hover{border-color:#9fb0ff;color:#f7f8fc}.ds-chip[aria-pressed=\"true\"]{border-color:#4563ff;background:rgb(69 99 255 / .18);color:#f7f8fc}.ds-chip:focus-visible{outline:3px solid #9fb0ff;outline-offset:3px}"
+    },
+    {
+      "name": "Product Surface with Demo Tag",
+      "kind": "card",
+      "refersTo": "product-surface",
+      "description": "24px Indigo Surface frame for every interactive demo, labelled as sample data.",
+      "html": "<div class=\"ds-surface\"><span class=\"ds-tag\">Data contoh</span><p class=\"ds-surface__t\">Penguasaan konsep</p><p class=\"ds-surface__b\">Demo interaktif dengan data contoh.</p></div>",
+      "css": ".ds-surface{position:relative;padding:32px;border:1px solid #222943;border-radius:24px;background:#171b30;color:#c1c7d8;font-family:\"Plus Jakarta Sans\",system-ui,sans-serif}.ds-tag{position:absolute;top:16px;right:16px;padding:3px 10px;border:1px solid #2b3450;border-radius:999px;background:#101222;color:#949db6;font-size:.75rem;font-weight:600}.ds-surface__t{margin:0;color:#f7f8fc;font-size:1.25rem;font-weight:700;letter-spacing:-.015em}.ds-surface__b{margin:8px 0 0}"
+    },
+    {
+      "name": "Recommendation Card",
+      "kind": "card",
+      "refersTo": "recommendation-card",
+      "description": "Floating card pinned beside the focal node: concept, mastery meter, state note.",
+      "html": "<div class=\"ds-reco\"><p class=\"ds-reco__l\">Perkuat konsep ini</p><p class=\"ds-reco__c\">Debit dan Kredit</p><p class=\"ds-reco__m\"><span>Penguasaan</span><strong>42%</strong></p><span class=\"ds-reco__bar\"><i style=\"width:42%\"></i></span><p class=\"ds-reco__n\">Ada miskonsepsi yang masih aktif</p></div>",
+      "css": ".ds-reco{max-width:270px;padding:14px 16px;border:1px solid #2b3450;border-radius:14px;background:#1e2440;box-shadow:0 24px 48px -28px rgb(0 0 0 / .85);font-family:\"Plus Jakarta Sans\",system-ui,sans-serif}.ds-reco p{margin:0}.ds-reco__l{color:#949db6;font-size:.8125rem;font-weight:600}.ds-reco__c{margin-top:2px!important;color:#f7f8fc;font-size:1.125rem;font-weight:800;letter-spacing:-.01em}.ds-reco__m{display:flex;justify-content:space-between;margin-top:12px!important;color:#c1c7d8;font-size:.8125rem}.ds-reco__m strong{color:#f7f8fc;font-variant-numeric:tabular-nums}.ds-reco__bar{display:block;height:6px;margin-top:6px;overflow:hidden;border-radius:999px;background:#2b3450}.ds-reco__bar i{display:block;height:100%;border-radius:999px;background:#ff8054}.ds-reco__n{display:flex;align-items:center;gap:6px;margin-top:10px!important;color:#949db6;font-size:.8125rem}.ds-reco__n::before{content:\"\";width:8px;height:8px;border-radius:50%;background:#ff8054}"
+    },
+    {
+      "name": "State Legend",
+      "kind": "custom",
+      "refersTo": null,
+      "description": "Five learning states, each a colored key with its icon.",
+      "html": "<ul class=\"ds-legend\"><li><span class=\"ds-key\" data-s=\"mastered\"><svg width=\"11\" height=\"11\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"3\"><path d=\"M20 6 9 17l-5-5\"/></svg></span>Dikuasai</li><li><span class=\"ds-key\" data-s=\"recovery\"><svg width=\"11\" height=\"11\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"3\"><path d=\"M12 4 2 21h20z\"/></svg></span>Miskonsepsi</li><li><span class=\"ds-key\" data-s=\"next\"><svg width=\"11\" height=\"11\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"3\"><path d=\"M5 12h14M12 5l7 7-7 7\"/></svg></span>Berikutnya</li><li><span class=\"ds-key\" data-s=\"available\"><svg width=\"11\" height=\"11\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"3\"><circle cx=\"12\" cy=\"12\" r=\"8\"/></svg></span>Tersedia</li><li><span class=\"ds-key\" data-s=\"locked\"><svg width=\"11\" height=\"11\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"3\"><rect x=\"4\" y=\"11\" width=\"16\" height=\"10\" rx=\"2\"/><path d=\"M8 11V7a4 4 0 0 1 8 0v4\"/></svg></span>Terkunci</li></ul>",
+      "css": ".ds-legend{display:flex;flex-wrap:wrap;gap:8px 24px;margin:0;padding:0;list-style:none;color:#949db6;font-family:\"Plus Jakarta Sans\",system-ui,sans-serif;font-size:.8125rem;font-weight:600}.ds-legend li{display:inline-flex;align-items:center;gap:8px}.ds-key{display:grid;place-items:center;width:20px;height:20px;border-radius:50%;color:#101222}.ds-key[data-s=\"mastered\"]{background:#65d900}.ds-key[data-s=\"recovery\"]{background:#ff8054}.ds-key[data-s=\"next\"]{background:#4563ff;color:#fff}.ds-key[data-s=\"available\"]{border:2px solid #7f95ff;color:#93d2ff}.ds-key[data-s=\"locked\"]{background:#3b4566;color:#c1c7d8}"
+    },
+    {
+      "name": "Ledger Row",
+      "kind": "custom",
+      "refersTo": "ledger-row",
+      "description": "Action and result list contrasting what earns XP; positive rows in green.",
+      "html": "<ul class=\"ds-ledger\"><li class=\"ds-row\"><span class=\"ds-row__i\">-</span><span class=\"ds-row__a\">Login</span><span class=\"ds-row__r\">Tidak ada XP</span></li><li class=\"ds-row\" data-positive=\"true\"><span class=\"ds-row__i\">+</span><span class=\"ds-row__a\">Lulus asesmen konsep</span><span class=\"ds-row__r\">+50 XP</span></li></ul>",
+      "css": ".ds-ledger{margin:0;padding:0;list-style:none;border-top:1px solid #2b3450;font-family:\"Plus Jakarta Sans\",system-ui,sans-serif}.ds-row{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:12px;min-height:56px;border-bottom:1px solid #222943}.ds-row__i{display:grid;place-items:center;width:36px;height:36px;border-radius:50%;background:#1e2440;color:#949db6}.ds-row__a{color:#f7f8fc;font-weight:600}.ds-row__r{color:#949db6;font-size:.9375rem;text-align:right}.ds-row[data-positive=\"true\"] .ds-row__i{background:rgb(101 217 0 / .14);color:#8bea3c}.ds-row[data-positive=\"true\"] .ds-row__r{color:#8bea3c;font-weight:700}"
+    },
+    {
+      "name": "Header Navigation",
+      "kind": "nav",
+      "refersTo": null,
+      "description": "Sticky bar: logo, centered section links, sign-in and primary button.",
+      "html": "<nav class=\"ds-nav\"><strong class=\"ds-nav__brand\">ReduCera</strong><span class=\"ds-nav__links\"><a href=\"#\">Cara kerja</a><a href=\"#\">Fitur</a><a href=\"#\">FAQ</a></span><span class=\"ds-nav__end\"><a class=\"ds-nav__in\" href=\"#\">Masuk</a><a class=\"ds-nav__cta\" href=\"#\">Daftar gratis</a></span></nav>",
+      "css": ".ds-nav{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:24px;min-height:72px;padding:0 24px;background:#101222;border-bottom:1px solid #2b3450;font-family:\"Plus Jakarta Sans\",system-ui,sans-serif}.ds-nav__brand{color:#f7f8fc}.ds-nav__links{display:flex;gap:32px;font-size:.9375rem;font-weight:600}.ds-nav__links a{color:#c1c7d8;text-decoration:none;transition:color 150ms ease-out}.ds-nav__links a:hover{color:#f7f8fc}.ds-nav__end{justify-self:end;display:flex;align-items:center;gap:24px}.ds-nav__in{color:#f7f8fc;font-weight:700;text-decoration:none}.ds-nav__in:hover{color:#9fb0ff}.ds-nav__cta{display:inline-flex;align-items:center;min-height:44px;padding:0 20px;border-radius:12px;background:#4563ff;color:#fff;font-weight:700;text-decoration:none}.ds-nav__cta:hover{background:#3155ff}"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Lit Constellation",
+    "overview": "This system governs the public landing page only: everything rendered inside `.home-shell` under the `landing` layout (`apps/web/app/pages/index.vue`, `apps/web/app/components/landing/*`, `apps/web/app/assets/css/home.css`). The app interior (learning path, lessons, sandbox, studio, admin) keeps its own Duolingo-like world driven by database themes and per-learner mood palettes (`apps/web/app/assets/css/main.css`, `play.css`, the theme JSON). Nothing here describes or constrains that interior, and no interior screen should borrow these tokens.\n\nThe page is a night sky with one bright idea in it: a centered editorial column on a solid dark indigo foundation, where the real concept graph glows in learning-state colors and the brand blue marks the step chosen next. Composition is symmetrical and calm (centered H1, centered H2s, centered pill switches); the playfulness comes from the state colors, flat vector illustrations in sunshine, sky, coral and pink, and interactive product surfaces the visitor can drive. The premium feel comes from restraint: one typeface, heavy tight headings, generous section padding, soft surfaces with hairline borders, and motion that only happens once or on request.\n\nOwner provenance: the brief of 2026-11-30, \"Centered Editorial Layout × Playful Educational Technology × Premium Interactive Product Experience\", recorded in PRODUCT.md under Brand Commitments. Confirmed rejections from that brief: split hero layouts, subtitles under section headings, eyebrows, badges or numbered labels above headings, decorative emphasis inside H2s, invented proof (testimonials, user counts, logos).",
+    "keyCharacteristics": [
+      "Solid dark foundation, no gradients behind content; sections alternate between three near-black indigos.",
+      "One typeface (Plus Jakarta Sans, self-hosted variable 200 to 800), headings at 800 with tight negative tracking.",
+      "Brand blue is the only action and \"next\" color; green, coral, sky and slate are reserved for learning state.",
+      "Every state carries an icon as well as a color.",
+      "Centered H2-only section headings; the single accented word on the page is the hero's last word.",
+      "Pill-shaped segmented controls, 24px-radius product surfaces, soft ambient shadow on floating panels only.",
+      "GSAP motion: one graph assembly, short 450ms entrances below the fold, no pinning or scroll hijacking."
+    ],
+    "rules": [
+      {
+        "name": "The State Is Never Color Alone Rule",
+        "body": "Every learning state pairs its color with a fixed Lucide icon: mastered with check, misconception with triangle-alert, next with arrow-right, available with circle, locked with lock. Node badges, legend keys, chain nodes and status chips all follow it.",
+        "section": "colors"
+      },
+      {
+        "name": "The One Blue Rule",
+        "body": "Brand blue means \"act\" or \"this is the next step\". It is never used for decoration, illustration or a second accent, and no other hue fills a button.",
+        "section": "colors"
+      },
+      {
+        "name": "The Semantic Reservation Rule",
+        "body": "Green, coral, sky ring and slate appear only where they report a learning state. Sunshine and pink appear only in illustration.",
+        "section": "colors"
+      },
+      {
+        "name": "The Centered H2 Rule",
+        "body": "A section opens with exactly one centered H2 from the approved copy list and nothing else: no subtitle under it, no eyebrow, kicker, badge or number above it, no colored or highlighted words inside it.",
+        "section": "typography"
+      },
+      {
+        "name": "The Single Accent Rule",
+        "body": "The only colored word in any heading is the hero H1's last word (\"berikutnya.\", with its period) in Starlight Blue.",
+        "section": "typography"
+      },
+      {
+        "name": "The No Uppercase Rule",
+        "body": "Labels stay in sentence case at 600 weight; hierarchy comes from size and weight, never letter-spaced caps.",
+        "section": "typography"
+      },
+      {
+        "name": "The Hairline First Rule",
+        "body": "A surface separates from its background with a 1px line-soft border and a tonal step, not a shadow. Shadow is reserved for things that float.",
+        "section": "elevation"
+      }
+    ],
+    "dos": [
+      "Do keep every token inside `.home-shell`; this world applies to the landing layout only.",
+      "Do open each section with one centered H2 at the headline size, ending in a period, and put the content directly under it after the heading gap.",
+      "Do pair every learning-state color with its icon (check, triangle-alert, arrow-right, circle, lock).",
+      "Do use Signal Blue for actions and the next step only, with white text on it.",
+      "Do frame interactive demos in 24px Indigo Surface panels with a line-soft border and label them with a demo tag.",
+      "Do use pill segmented switches for scenario and tab choices, centered under their content.",
+      "Do keep the first viewport readable without JavaScript: H1, buttons and the SVG poster are in the server HTML.",
+      "Do limit entrance motion to 450ms below-the-fold reveals and honor reduced motion in both CSS and GSAP."
+    ],
+    "donts": [
+      "Don't apply these tokens, the dark foundation or Plus Jakarta Sans rules to the app interior; it follows its database-driven Duolingo-like themes.",
+      "Don't add subtitles, eyebrows, kickers, badges, numbered labels or captions above or under section headings.",
+      "Don't color or highlight words inside H2s; the hero's last word is the only accent.",
+      "Don't use a split hero; the hero stays centered with the constellation below it.",
+      "Don't signal state with color alone.",
+      "Don't use green, coral, sky or slate decoratively, or sunshine and pink for state.",
+      "Don't pin sections, hijack scroll or hide first-viewport content behind an entrance animation.",
+      "Don't use uppercase letter-spaced labels or a second typeface.",
+      "Don't show testimonials, user counts, logos or any proof the product does not have."
+    ]
+  }
+}
